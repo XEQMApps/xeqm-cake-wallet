@@ -1,0 +1,79 @@
+import "package:cw_core/amount/money.dart";
+import "package:cw_core/currency.dart";
+
+class ExchangeRate implements Comparable<ExchangeRate> {
+
+  const ExchangeRate({required this.base, required this.quote});
+
+  factory ExchangeRate.fromAmounts(Money from, Money to) {
+    if (from.isZero) {
+      throw ArgumentError(
+        "from has a zero amount, cannot create exchange rate",
+      );
+    }
+
+    final quote = Money(
+          to.amount * BigInt.from(10).pow(2 * from.decimals),
+          to.currency,
+          from.decimals + to.decimals,
+        ) /
+        from.amount;
+
+    return ExchangeRate(base: from.currency, quote: quote);
+  }
+
+  /// The currency being priced (e.g. BTC in a BTC/USD pair).
+  final Currency base;
+
+  /// The price of one whole unit of [base], in the quote currency
+  /// (e.g. 45000 USD in a BTC/USD pair).
+  final Money quote;
+
+  /// Converts [amount] between the base and quote currencies.
+  ///
+  /// Results are truncated toward zero.
+  ///
+  /// Throws an [ArgumentError] if [amount]'s currency is not part of
+  /// this pair.
+  Money convert(Money amount) {
+    if (base == quote.currency && base == amount.currency) {
+      return amount;
+    }
+
+    if (amount.currency == base) {
+      final scale = BigInt.from(10).pow(amount.decimals);
+
+      return quote.isZero
+          ? Money.zero(quote.currency)
+          : Money(amount.amount * quote.amount ~/ scale, quote.currency, quote.decimals)
+              .copyWith(currency: quote.currency);
+    }
+
+    if (amount.currency == quote.currency) {
+      if (quote.isZero) return Money.zero(base);
+
+      final numerator = amount.amount * BigInt.from(10).pow(base.decimals + quote.decimals);
+      final denominator = quote.amount * BigInt.from(10).pow(amount.decimals);
+
+      return Money(numerator ~/ denominator, base);
+    }
+
+    throw ArgumentError(
+        "Unable to convert ${amount.currency.symbol} in ${base.symbol}/${quote.currency.symbol} pair",);
+  }
+
+  @override
+  int compareTo(ExchangeRate other) {
+
+    if(other.base != base) {
+      throw ArgumentError("cannot compare rates for different base currencies");
+    }
+
+    if(other.quote.currency != quote.currency) {
+      throw ArgumentError("cannot compare rates for different quote currencies");
+    }
+
+
+    return quote.compareTo(other.quote);
+  }
+}

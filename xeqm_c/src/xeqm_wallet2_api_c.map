@@ -1,0 +1,7 @@
+/* Linker version script: export only the C API. */
+{
+  global:
+    XEQM_*;
+  local:
+    *;
+};

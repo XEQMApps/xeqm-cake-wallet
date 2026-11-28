@@ -1,0 +1,30 @@
+name: cw_xeqm
+description: XEQM wallet support for Cake Wallet (Dart FFI over libxeqm_wallet2_api_c).
+version: 0.0.1
+publish_to: none
+homepage: https://cakewallet.com
+
+environment:
+  sdk: ">=2.19.0 <3.0.0"
+  flutter: ">=1.20.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  ffi: ^2.0.1
+  mobx: ^2.6.0
+  cw_core:
+    path: ../cw_core
+  mutex: ^3.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  build_runner: ^2.15.0
+  mobx_codegen: ^2.7.7
+  hive: 2.0.1
+
+dependency_overrides:
+  watcher: ^1.1.0
+
+flutter:

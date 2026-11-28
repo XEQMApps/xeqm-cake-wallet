@@ -1,0 +1,7 @@
+# XEQM daemon RPC nodes (xeqm-d with --rpc-public, RPC port 9231; 9230 is P2P only).
+# PLACEHOLDER: replace 127.0.0.1:9231 with a public XEQM RPC node before release (plan A7/A9).
+-
+  uri: 127.0.0.1:9231
+  isDefault: true
+  useSSL: false
+  isEnabledForAutoSwitching: false
