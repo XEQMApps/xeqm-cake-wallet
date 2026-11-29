@@ -18,6 +18,7 @@ Cake Wallet includes support for several cryptocurrencies, including:
 * Nano (XNO)
 * Zano (ZANO)
 * Decred (DCR)
+* XEQMLabs (XEQM)
 
 ## Features
 
