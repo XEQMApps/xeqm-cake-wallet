@@ -1,7 +1,24 @@
-# XEQM daemon RPC nodes (xeqm-d with --rpc-public, RPC port 9231; 9230 is P2P only).
-# PLACEHOLDER: replace 127.0.0.1:9231 with a public XEQM RPC node before release (plan A7/A9).
+# XEQM public daemon RPC nodes (same list as XEQMLabs-GUI backend.js).
+# Port convention: 9230 p2p, 9231 admin RPC (firewalled, never use remotely),
+# 9232 public restricted RPC (--rpc-public, what wallets use), 9233 OxenMQ.
 -
-  uri: 127.0.0.1:9231
+  uri: pn-1.xeqmlabs.com:9232   # US Central
   isDefault: true
   useSSL: false
-  isEnabledForAutoSwitching: false
+  isEnabledForAutoSwitching: true
+-
+  uri: pn-2.xeqmlabs.com:9232   # US Central
+  useSSL: false
+  isEnabledForAutoSwitching: true
+-
+  uri: pn-3.xeqmlabs.com:9232   # EU
+  useSSL: false
+  isEnabledForAutoSwitching: true
+-
+  uri: pn-4.xeqmlabs.com:9232   # EU
+  useSSL: false
+  isEnabledForAutoSwitching: true
+-
+  uri: pn-5.xeqmlabs.com:9232   # Sydney
+  useSSL: false
+  isEnabledForAutoSwitching: true

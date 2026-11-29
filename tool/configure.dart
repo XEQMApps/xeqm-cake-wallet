@@ -745,6 +745,9 @@ import 'package:cake_wallet/view_model/send/output.dart';
 import 'package:cw_core/wallet_type.dart';
 import 'package:cw_core/wallet_service.dart';""";
   const xeqmCWHeaders = """
+import 'package:cake_wallet/di.dart';
+import 'package:cake_wallet/entities/preferences_key.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cw_core/xeqm_amount_format.dart';
 import 'package:cw_core/monero_transaction_priority.dart';
 import 'package:cw_core/account.dart' as xeqm_account;
@@ -809,6 +812,9 @@ abstract class Xeqm {
   bool isAddressValid(String address);
 
   Future<int> getCurrentHeight();
+
+  /// (walletHeight, nodeHeight) from the sync listener; MobX-observable, read inside an Observer.
+  (int, int) getSyncHeights(Object wallet);
 
   WalletCredentials createXeqmRestoreWalletFromKeysCredentials({
     required String name,

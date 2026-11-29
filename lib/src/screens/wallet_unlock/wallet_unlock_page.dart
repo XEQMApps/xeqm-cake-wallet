@@ -1,3 +1,4 @@
+import 'package:cw_core/utils/print_verbose.dart';
 import 'package:another_flushbar/flushbar.dart';
 import 'package:cake_wallet/core/execution_state.dart';
 import 'package:cake_wallet/generated/i18n.dart';
@@ -133,6 +134,13 @@ class WalletUnlockPageState extends AuthPageState<WalletUnlockPage> {
       throw ArgumentError('Key context is null. Should be not happened');
     }
 
+    // Resolve the navigator and THIS page's route now. After the delays below the page's
+    // context can already be gone (switching wallets rebuilds the dashboard), and a plain
+    // pop() would close whatever is on top (e.g. an error popup) instead of this page --
+    // which left the unlock screen up after the wallet had already switched.
+    final navigator = Navigator.of(_key.currentContext!);
+    final ownRoute = ModalRoute.of(_key.currentContext!);
+
     /// not the best scenario, but WidgetsBinding is not behaving correctly on Android
     await Future<void>.delayed(Duration(milliseconds: 50));
     await _authBar?.dismiss();
@@ -140,9 +148,16 @@ class WalletUnlockPageState extends AuthPageState<WalletUnlockPage> {
     await _progressBar?.dismiss();
     await Future<void>.delayed(Duration(milliseconds: 50));
     if (route != null) {
-      Navigator.of(_key.currentContext!).pushReplacementNamed(route, arguments: arguments);
+      navigator.pushReplacementNamed(route, arguments: arguments);
+    } else if (ownRoute != null && ownRoute.isActive) {
+      printV('WalletUnlockPage.close: removing unlock route (isCurrent: ${ownRoute.isCurrent})');
+      if (ownRoute.isCurrent) {
+        navigator.pop();
+      } else {
+        navigator.removeRoute(ownRoute);
+      }
     } else {
-      Navigator.of(_key.currentContext!).pop();
+      printV('WalletUnlockPage.close: unlock route already gone');
     }
   }
 

@@ -62,16 +62,26 @@ Future<void> restoreOrResetXeqmWalletFiles(String name) async {
   }
 }
 
-/// Estimated XEQM block height for a date, using the same anchor as xeqm-core's wallet2
-/// (src/network_config/mainnet.h: HEIGHT_ESTIMATE_HEIGHT 32322 at timestamp 1710140000,
-/// TARGET_BLOCK_TIME 1 minute). A safety margin of 1 day is subtracted so a restore never
-/// starts after the wallet's first transaction.
+/// Estimated XEQM block height for a date. A safety margin of 1 day is subtracted so a
+/// restore never starts after the wallet's first transaction.
+///
+/// Anchored on the real XEQM mainnet (block headers from pn-1.xeqmlabs.com, 2026-11-28):
+///   block 1       2026-05-06 18:39 UTC (1778092743)  -- chain start
+///   block 100000  2026-07-15 02:02 UTC (1784080921)
+///   block 250000  2026-10-27 05:34 UTC (1793079252)
+///   block 297500  2026-11-29 05:14 UTC (1795929253)
+/// i.e. a steady 1 block / minute after the first ~1000 blocks.
+/// NOT xeqm-core's mainnet.h HEIGHT_ESTIMATE anchor (32322 @ 2024-03-11): that one predicts
+/// ~1.45M for late 2026 while the real chain is ~297k, and a too-high restore height makes
+/// the wallet skip every block (shows synced with 0 balance).
 int getXeqmHeightByDate({required DateTime date}) {
-  const anchorHeight = 32322;
-  const anchorTimestamp = 1710140000;
+  const genesisTimestamp = 1778092743;
+  const anchorHeight = 250000;
+  const anchorTimestamp = 1793079252;
   const blockSeconds = 60;
   const marginBlocks = 1440;
   final ts = date.millisecondsSinceEpoch ~/ 1000;
+  if (ts <= genesisTimestamp) return 0;
   final height = anchorHeight + (ts - anchorTimestamp) ~/ blockSeconds - marginBlocks;
   return height < 0 ? 0 : height;
 }

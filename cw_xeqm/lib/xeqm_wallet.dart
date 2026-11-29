@@ -25,8 +25,10 @@ import 'package:cw_xeqm/api/wallet.dart' as xeqm_wallet;
 import 'package:cw_xeqm/api/wallet_manager.dart';
 import 'package:cw_xeqm/api/xeqm_bindings.dart' as xeqm;
 import 'package:cw_xeqm/api/xeqm_output.dart';
+import 'package:cw_core/output_info.dart';
 import 'package:cw_xeqm/exceptions/xeqm_transaction_creation_exception.dart';
 import 'package:cw_xeqm/pending_xeqm_transaction.dart';
+import 'package:cw_xeqm/xeqm_service_fee.dart';
 import 'package:cw_xeqm/xeqm_balance.dart';
 import 'package:cw_xeqm/xeqm_transaction_creation_credentials.dart';
 import 'package:cw_xeqm/xeqm_transaction_history.dart';
@@ -104,6 +106,14 @@ abstract class XeqmWalletBase
   @override
   @observable
   SyncStatus syncStatus;
+
+  /// Height the wallet has scanned up to, and the daemon's chain height, as last seen
+  /// by the sync listener. Shown in the home-screen sync status panel.
+  @observable
+  int walletHeight = 0;
+
+  @observable
+  int nodeHeight = 0;
 
   @override
   @observable
@@ -186,7 +196,7 @@ abstract class XeqmWalletBase
   @override
   Future<bool> checkNodeHealth() async {
     try {
-      if (!xeqm_wallet.isConnectedSync()) return false;
+      if (!await xeqm_wallet.isConnected()) return false;
       final nodeHeight = await xeqm_wallet.getNodeHeight();
       return nodeHeight > 0;
     } catch (e) {
@@ -241,6 +251,8 @@ abstract class XeqmWalletBase
       }
     }
 
+    _restoreHeightChecked = false;
+
     try {
       syncStatus = AttemptingSyncStatus();
       xeqm_wallet.startRefresh();
@@ -266,6 +278,11 @@ abstract class XeqmWalletBase
 
     if (!(syncStatus is SyncedSyncStatus)) {
       throw XeqmTransactionCreationException('The wallet is not synced.');
+    }
+
+    // Optional XEQMApps tip (see xeqm_service_fee.dart): one extra output in the same tx.
+    if (_credentials.includeTip) {
+      return _createTransactionWithTip(_credentials, unlockedBalance);
     }
 
     if (hasMultiDestination) {
@@ -308,6 +325,67 @@ abstract class XeqmWalletBase
     }
 
     return PendingXeqmTransaction(pendingTransactionDescription);
+  }
+
+  /// Builds the send with the XEQMApps tip as an extra output (always the multi-destination
+  /// path). For "send all" the tip comes out of the amount: recipient gets
+  /// unlocked - network fee - tip.
+  Future<PendingTransaction> _createTransactionWithTip(
+      XeqmTransactionCreationCredentials credentials, int unlockedBalance) async {
+    final outputs = credentials.outputs;
+    final priorityRaw = credentials.priority.serialize();
+    final accountIndex = walletAddresses.account!.id;
+    String addressOf(OutputInfo o) => (o.isParsedAddress ? o.extractedAddress : o.address)!;
+
+    if (outputs.any((o) => o.sendAll)) {
+      if (outputs.length > 1) {
+        throw XeqmTransactionCreationException(
+            'Send all can only be used with a single recipient.');
+      }
+      // Network fee for a 2-output tx, plus a safety margin (the estimate isn't exact).
+      final waddr = wptr!.address;
+      final estimatedFee = await Isolate.run(() => xeqm.Wallet_estimateTransactionFee(
+          Pointer.fromAddress(waddr),
+          priority: priorityRaw,
+          recipients: 2));
+      final reserve = estimatedFee * 2 + 1000000; // 2x estimate + 0.001 XEQM
+      final sendAmount = xeqmSendAllAmount(unlockedBalance - reserve);
+      if (sendAmount == null) {
+        throw XeqmTransactionCreationException(
+            'You do not have enough unlocked balance to send.');
+      }
+      final tip = xeqmServiceFeeFor(sendAmount);
+      final description = await transaction_history.createTransactionMultDest(
+          outputs: [
+            XeqmOutput(
+                address: addressOf(outputs.first), amount: xeqmAtomicToString(sendAmount)),
+            XeqmOutput(address: xeqmServiceFeeAddress, amount: xeqmAtomicToString(tip)),
+          ],
+          priorityRaw: priorityRaw,
+          accountIndex: accountIndex);
+      return PendingXeqmTransaction(description, serviceFeeAtomic: tip);
+    }
+
+    if (outputs.any((o) => o.cryptoAmount.amount <= BigInt.zero)) {
+      throw XeqmTransactionCreationException('You do not have enough XEQM to send this amount.');
+    }
+    final total = outputs.fold<int>(0, (acc, o) => acc + o.cryptoAmount.amount.toInt());
+    final tip = xeqmServiceFeeFor(total);
+    if (unlockedBalance < total + tip) {
+      final formattedBalance = xeqmAmountToString(amount: unlockedBalance);
+      throw XeqmTransactionCreationException(
+          'You do not have enough unlocked balance. Unlocked: $formattedBalance. '
+          'Amount ${xeqmAtomicToString(total)} + tip ${xeqmAtomicToString(tip)} XEQM.');
+    }
+    final description = await transaction_history.createTransactionMultDest(
+        outputs: [
+          ...outputs.map((o) => XeqmOutput(
+              address: addressOf(o), amount: xeqmAtomicToString(o.cryptoAmount.amount.toInt()))),
+          XeqmOutput(address: xeqmServiceFeeAddress, amount: xeqmAtomicToString(tip)),
+        ],
+        priorityRaw: priorityRaw,
+        accountIndex: accountIndex);
+    return PendingXeqmTransaction(description, serviceFeeAtomic: tip);
   }
 
   @override
@@ -404,6 +482,7 @@ abstract class XeqmWalletBase
     walletInfo.restoreHeight = height;
     walletInfo.isRecovery = true;
     xeqm_wallet.setRefreshFromBlockHeight(height: height);
+    await xeqm_wallet.persistKeysFile(_password);
     xeqm_wallet.rescanBlockchainAsync();
     await startSync();
     _askForUpdateBalance();
@@ -476,6 +555,42 @@ abstract class XeqmWalletBase
     _listener = xeqm_wallet.setListeners(_onNewBlock, _onNewTransaction);
   }
 
+  /// A restore height above the chain's real height makes wallet2 skip every block: the wallet
+  /// looks synced but never sees incoming funds. Wallets created while no daemon was reachable
+  /// got such a height from xeqm-core's offline estimate (~1.45M vs ~297k real, Nov 2026).
+  /// If detected, restart from the wallet's creation date and rescan.
+  /// Runs once per startSync, from the first sync report (the daemon height is only known
+  /// then; at startSync it is still 0).
+  bool _restoreHeightChecked = false;
+
+  /// Returns true if it started a rescan (the caller must then not touch the wallet: the
+  /// rescan holds the wallet lock for its whole run).
+  Future<bool> _repairRestoreHeightAboveChain(int nodeHeight) async {
+    if (_restoreHeightChecked || nodeHeight <= 0) return false;
+    // getRefreshFromBlockHeight takes the wallet lock; try again on a later report.
+    if (xeqm_wallet.isRefreshingNow()) return false;
+    _restoreHeightChecked = true;
+    try {
+      final refreshFrom = xeqm.Wallet_getRefreshFromBlockHeight(wptr!);
+      if (refreshFrom <= nodeHeight) return false;
+      final height = getXeqmHeightByDate(date: walletInfo.date);
+      printV('xeqm: restore height $refreshFrom is above chain height $nodeHeight; '
+          'rescanning from $height');
+      // Same steps as rescan(), minus its startSync() (we are already inside startSync).
+      walletInfo.restoreHeight = height;
+      walletInfo.isRecovery = true;
+      await walletInfo.save();
+      xeqm_wallet.setRefreshFromBlockHeight(height: height);
+      await xeqm_wallet.persistKeysFile(_password);
+      xeqm_wallet.rescanBlockchainAsync();
+      syncStatus = AttemptingSyncStatus();
+      return true;
+    } catch (e) {
+      printV('xeqm: restore height check failed: $e');
+      return false;
+    }
+  }
+
   /// Asserts the current height to be above [MIN_RESTORE_HEIGHT]
   void _assertInitialHeight() {
     if (walletInfo.isRecovery) return;
@@ -517,18 +632,31 @@ abstract class XeqmWalletBase
       xeqm_wallet.getUnlockedBalance(accountIndex: walletAddresses.account!.id),
       CryptoCurrency.xeqm);
 
+  /// Wallet height at which history/balance/accounts were last refreshed from the UI isolate.
+  int _lastRefreshedHeight = 0;
+
   void _onNewBlock(int height, int blocksLeft, double ptc) async {
+    walletHeight = height;
+    nodeHeight = height + blocksLeft;
+    if (await _repairRestoreHeightAboveChain(height + blocksLeft)) return;
+    // The sync listener re-sends the same height as a heartbeat every few seconds. Those
+    // wallet calls take the wallet lock (see isRefreshingNow in api/wallet.dart), so only
+    // refresh when the height actually changed; the heartbeat just updates the status.
+    final heightChanged = height != _lastRefreshedHeight;
     try {
-      if (walletInfo.isRecovery) {
+      if (walletInfo.isRecovery && heightChanged && !xeqm_wallet.isRefreshingNow()) {
         await _askForUpdateTransactionHistory();
         _askForUpdateBalance();
         walletAddresses.accountList.update();
       }
 
       if (blocksLeft < 100) {
-        await _askForUpdateTransactionHistory();
-        _askForUpdateBalance();
-        walletAddresses.accountList.update();
+        if (heightChanged) {
+          _lastRefreshedHeight = height;
+          await _askForUpdateTransactionHistory();
+          _askForUpdateBalance();
+          walletAddresses.accountList.update();
+        }
         syncStatus = SyncedSyncStatus();
 
         if (!_hasSyncAfterStartup) {

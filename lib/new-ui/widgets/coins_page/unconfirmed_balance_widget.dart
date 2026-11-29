@@ -11,6 +11,8 @@ import 'package:cake_wallet/src/widgets/cake_image_widget.dart';
 import "package:cake_wallet/themes/core/theme_extension.dart";
 import "package:cake_wallet/zcash/zcash.dart";
 import 'package:cake_wallet/view_model/dashboard/dashboard_view_model.dart';
+import 'package:cake_wallet/view_model/dashboard/transaction_list_item.dart';
+import 'package:cw_core/wallet_type.dart';
 import "package:cake_wallet/view_model/hardware_wallet/hardware_wallet_view_model.dart";
 import "package:flutter/cupertino.dart";
 import 'package:flutter/material.dart';
@@ -52,12 +54,27 @@ class UnconfirmedBalanceWidget extends StatelessWidget {
     await Navigator.of(context).pushNamed(Routes.urqrAnimatedPage, arguments: urstr);
   }
 
+  /// XEQM only: confirmations of the newest transaction still below
+  /// [xeqmDisplayedConfirmations] (shown as n/10), or null when there is none.
+  int? _xeqmConfirmations() {
+    if (dashboardViewModel.wallet.type != WalletType.xeqm) return null;
+    int? lowest;
+    for (final item in dashboardViewModel.transactions) {
+      final c = item.transaction.confirmations;
+      if (c < xeqmDisplayedConfirmations && (lowest == null || c < lowest)) lowest = c;
+    }
+    return lowest;
+  }
+
   @override
   Widget build(BuildContext context) {
     final currency = dashboardViewModel.wallet.currency;
     return Observer(builder: (_) {
+      final xeqmConfirmations = _xeqmConfirmations();
+      // XEQM keeps the row until 10 confirmations (funds already unlock at 6).
       final show = dashboardViewModel.balanceViewModel
-          .hasAdditionalBalance(dashboardViewModel.wallet.currency);
+              .hasAdditionalBalance(dashboardViewModel.wallet.currency) ||
+          xeqmConfirmations != null;
       final isIronwoodMigration = dashboardViewModel.isMigratingToIronwood;
       final requiresManualShield = dashboardViewModel.requiresManualShield;
       final _ = dashboardViewModel.balanceViewModel.balances;
@@ -135,21 +152,32 @@ class UnconfirmedBalanceWidget extends StatelessWidget {
                                                   .primary
                                                   .withAlpha(50),
                                               color: Theme.of(context).colorScheme.primary,
-                                              value: dashboardViewModel.confirmationProgress,
+                                              value: xeqmConfirmations != null
+                                                  ? xeqmConfirmations / xeqmDisplayedConfirmations
+                                                  : dashboardViewModel.confirmationProgress,
                                             ),
                                     ),
                                     Row(
                                       spacing: 4,
                                       children: [
-                                        MoneyText(
-                                          balance,
-                                          style: TextStyle(
-                                            color: Theme.of(context).colorScheme.primary,
+                                        if (!balance.isZero)
+                                          MoneyText(
+                                            balance,
+                                            style: TextStyle(
+                                              color: Theme.of(context).colorScheme.primary,
+                                            ),
                                           ),
-                                        ),
                                         Text(isIronwoodMigration
                                             ? S.of(context).migrating_to_ironwood
                                             : S.of(context).confirming),
+                                        if (xeqmConfirmations != null)
+                                          Text(
+                                            "· $xeqmConfirmations/$xeqmDisplayedConfirmations",
+                                            style: TextStyle(
+                                              color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                              fontFeatures: const [FontFeature.tabularFigures()],
+                                            ),
+                                          ),
                                       ],
                                     ),
                                   ],

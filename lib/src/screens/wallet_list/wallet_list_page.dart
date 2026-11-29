@@ -476,8 +476,10 @@ class WalletListBodyState extends State<WalletListBody> {
           arguments: WalletUnlockArguments(
               callback: (bool isAuthenticatedSuccessfully, AuthPageState auth) async {
                 if (isAuthenticatedSuccessfully) {
-                  auth.close();
-                  setState(() {});
+                  await auth.close();
+                  // Switching wallets rebuilds the dashboard, which disposes this list;
+                  // setState on a disposed State throws ("Null check operator...").
+                  if (mounted) setState(() {});
                 }
               },
               walletName: wallet.name,

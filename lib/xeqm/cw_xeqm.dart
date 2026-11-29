@@ -105,6 +105,15 @@ class CWXeqmWalletDetails extends XeqmWalletDetails {
   }
 }
 
+/// XEQM "Tip XEQMApps" switch; on unless the user turned it off.
+bool _xeqmTipEnabled() {
+  try {
+    return getIt.get<SharedPreferences>().getBool(PreferencesKey.xeqmTipEnabled) ?? true;
+  } catch (_) {
+    return true;
+  }
+}
+
 class CWXeqm extends Xeqm {
   @override
   XeqmAccountList getAccountList(Object wallet) => CWXeqmAccountList(wallet);
@@ -180,6 +189,12 @@ class CWXeqm extends Xeqm {
   Future<int> getCurrentHeight() async => xeqm_wallet_api.getCurrentHeight();
 
   @override
+  (int, int) getSyncHeights(Object wallet) {
+    final w = wallet as XeqmWallet;
+    return (w.walletHeight, w.nodeHeight);
+  }
+
+  @override
   WalletCredentials createXeqmRestoreWalletFromKeysCredentials(
           {required String name,
           required String spendKey,
@@ -246,13 +261,16 @@ class CWXeqm extends Xeqm {
                     isParsedAddress: out.isParsedAddress,
                   ))
               .toList(),
-          priority: priority as MoneroTransactionPriority);
+          priority: priority as MoneroTransactionPriority,
+          includeTip: _xeqmTipEnabled());
 
   @override
   Object createXeqmTransactionCreationCredentialsRaw(
           {required List<OutputInfo> outputs, required TransactionPriority priority}) =>
       XeqmTransactionCreationCredentials(
-          outputs: outputs, priority: priority as MoneroTransactionPriority);
+          outputs: outputs,
+          priority: priority as MoneroTransactionPriority,
+          includeTip: _xeqmTipEnabled());
 
   @override
   String formatterXeqmAmountToString({required int amount}) => xeqmAmountToString(amount: amount);

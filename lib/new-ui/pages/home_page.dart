@@ -24,6 +24,7 @@ import "package:cake_wallet/new-ui/widgets/coins_page/mweb_ad.dart";
 import "package:cake_wallet/new-ui/widgets/coins_page/seed_backup_reminder_card.dart";
 import "package:cake_wallet/new-ui/widgets/coins_page/top_bar_widget/top_bar.dart";
 import "package:cake_wallet/new-ui/widgets/coins_page/unconfirmed_balance_widget.dart";
+import "package:cake_wallet/new-ui/widgets/coins_page/xeqm_sync_status_panel.dart";
 import "package:cake_wallet/new-ui/widgets/coins_page/zcash_migration_modal.dart";
 import "package:cake_wallet/routes.dart";
 import "package:cake_wallet/utils/payment_request.dart";
@@ -162,6 +163,8 @@ class _NewHomePageState extends State<NewHomePage> with RouteAware {
                                 });
                               },
                             ),
+                            if (widget.dashboardViewModel.wallet.type == WalletType.xeqm)
+                              XeqmSyncStatusPanel(dashboardViewModel: widget.dashboardViewModel),
                             Column(
                               children: [
                                 AnimatedSwitcher(

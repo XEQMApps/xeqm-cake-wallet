@@ -1,0 +1,58 @@
+/// Optional tip to XEQMApps on XEQM sends ("Tip to XEQMApps").
+///
+/// On by default; users can turn it off in XEQM Settings -> "Tip XEQMApps" (app preference
+/// PreferencesKey.xeqmTipEnabled, passed in as XeqmTransactionCreationCredentials.includeTip).
+/// When on, each XEQM send adds one extra output to the same transaction paying the tip to
+/// [xeqmServiceFeeAddress], shown as its own "Tip to XEQMApps" line on the send review screen.
+/// Amounts are in atomic units (1 XEQM = 1,000,000,000).
+
+/// XEQMApps fee wallet (mainnet). Validated with XEQM_Wallet_addressValid on 2026-11-29.
+const xeqmServiceFeeAddress =
+    'XEQMNxg9uTsgBbAYAVfBJRW7a9oE6T9JAiiLFAK68MwGFucPMWZKRARDSou9TeHfFtgnuNLG6FwcEJQygyvf2tjS5pjpt9zMjJ';
+
+/// 0.25% of the amount sent (basis points: 1 bp = 0.01%).
+const xeqmServiceFeeBasisPoints = 25;
+
+/// Shown in the UI next to the tip (keep in sync with the constants here).
+const xeqmServiceFeePercentLabel = '0.25%, min 0.015 XEQM';
+
+/// Minimum tip: 0.015 XEQM (applies to sends below 6 XEQM) -- about what the extra tip output
+/// adds to the network fee (measured 2026-11-29), so a tip is never worth less than it costs.
+/// The UI states it ("0.25%, min 0.015 XEQM"); keep those strings in sync if this changes.
+const xeqmServiceFeeMinimum = 15000000;
+
+/// Hard limits, enforced at runtime whatever the constants above are set to, so a mistaken
+/// edit can never overcharge: at most 2% and at most 0.1 XEQM for the minimum.
+const _maxBasisPoints = 200;
+const _maxMinimum = 100000000;
+
+/// Service fee (atomic units) for sending [amount] atomic units in total.
+int xeqmServiceFeeFor(int amount) {
+  if (amount <= 0) return 0;
+  final bps = xeqmServiceFeeBasisPoints.clamp(0, _maxBasisPoints);
+  final minimum = xeqmServiceFeeMinimum.clamp(0, _maxMinimum);
+  final percentage = (BigInt.from(amount) * BigInt.from(bps) ~/ BigInt.from(10000)).toInt();
+  return percentage > minimum ? percentage : minimum;
+}
+
+/// For "send all": the largest recipient amount A with A + fee(A) <= [available].
+/// Returns null if [available] can't cover even the minimum fee plus something to send.
+int? xeqmSendAllAmount(int available) {
+  if (available <= 0) return null;
+  final bps = xeqmServiceFeeBasisPoints.clamp(0, _maxBasisPoints);
+  // Percentage regime: A * (1 + bps/10000) <= available.
+  var amount =
+      (BigInt.from(available) * BigInt.from(10000) ~/ BigInt.from(10000 + bps)).toInt();
+  // Minimum-fee regime (or rounding): make sure A + fee(A) fits.
+  while (amount > 0 && amount + xeqmServiceFeeFor(amount) > available) {
+    amount = available - xeqmServiceFeeFor(amount);
+  }
+  return amount > 0 ? amount : null;
+}
+
+/// Exact decimal string for atomic units (no floating point), e.g. 10000000 -> "0.010000000".
+String xeqmAtomicToString(int atomic) {
+  final whole = atomic ~/ 1000000000;
+  final frac = (atomic % 1000000000).toString().padLeft(9, '0');
+  return '$whole.$frac';
+}

@@ -17,6 +17,9 @@ import 'package:cake_wallet/view_model/dashboard/balance_view_model.dart';
 import 'package:cw_core/keyable.dart';
 import 'package:cw_core/wallet_type.dart';
 
+/// Confirmations Cake counts up to for XEQM (n/10), matching the XEQMLabs GUI.
+const xeqmDisplayedConfirmations = 10;
+
 class TransactionListItem extends ActionListItem with Keyable {
   TransactionListItem({
     required this.transaction,
@@ -91,7 +94,9 @@ class TransactionListItem extends ActionListItem with Keyable {
       case WalletType.wownero:
         return 3;
       case WalletType.xeqm:
-        return 6; // xeqm-core DEFAULT_TX_SPENDABLE_AGE
+        // Shown as n/10 like the XEQMLabs GUI (wallet_details.vue counts down 10 blocks).
+        // Note: xeqm-core actually unlocks funds after DEFAULT_TX_SPENDABLE_AGE = 6.
+        return xeqmDisplayedConfirmations;
       case WalletType.litecoin:
         bool isPegOut = (transaction.additionalInfo["isPegOut"] as bool?) ?? false;
         bool fromPegOut = (transaction.additionalInfo["fromPegOut"] as bool?) ?? false;

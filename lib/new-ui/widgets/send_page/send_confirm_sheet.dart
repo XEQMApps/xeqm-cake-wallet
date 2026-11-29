@@ -401,6 +401,48 @@ class SendTransactionDetails extends StatelessWidget {
                         ),
                       ),
                     ),
+                    if (transaction?.serviceFee != null) ...[
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Container(
+                          height: 1,
+                          color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                        ),
+                      ),
+                      // XEQM only: optional tip output (cw_xeqm/lib/xeqm_service_fee.dart).
+                      Padding(
+                        padding: const EdgeInsets.all(12.0),
+                        child: MergeSemantics(
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text("Tip to XEQMApps · 0.25%, min 0.015 XEQM",
+                                      style: TextStyle(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w400,
+                                          color: Theme.of(context).colorScheme.onSurface)),
+                                  Text("Turn off in XEQM Settings",
+                                      style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w400,
+                                          color: Theme.of(context).colorScheme.onSurfaceVariant)),
+                                ],
+                              ),
+                              Text(
+                                "${sendViewModel.amountParsingProxy.asDisplayString(transaction!.serviceFee!).withLocalSeperator(sendViewModel.languageCode)} ${sendViewModel.currencySymbol}",
+                                style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w400,
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                     if (additionalCostNotice != null) ...[
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),

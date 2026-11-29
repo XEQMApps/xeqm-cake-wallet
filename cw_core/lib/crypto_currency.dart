@@ -1010,7 +1010,8 @@ class CryptoCurrency extends EnumerableItem<int> with Serializable<int> implemen
       raw: 112,
       name: 'xeqm',
       iconPath: 'assets/new-ui/crypto_full_icons/xeqm.svg',
-      decimals: 9);
+      decimals: 9,
+      flatIconPath: "assets/new-ui/balance_card_icons/xeqm.svg");
 
   static final Map<int, CryptoCurrency> _rawCurrencyMap = [
     ...all,

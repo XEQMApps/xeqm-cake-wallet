@@ -14,11 +14,21 @@ class DoubleSpendException implements Exception {
 }
 
 class PendingXeqmTransaction with PendingTransaction {
-  PendingXeqmTransaction(this.pendingTransactionDescription);
+  PendingXeqmTransaction(this.pendingTransactionDescription, {this.serviceFeeAtomic = 0});
 
   final PendingTransactionDescription pendingTransactionDescription;
 
-  Money get amount => Money.fromInt(pendingTransactionDescription.amount, CryptoCurrency.xeqm);
+  /// Service fee output included in this transaction (atomic units), see xeqm_service_fee.dart.
+  final int serviceFeeAtomic;
+
+  /// Amount to the recipient(s). The wallet's total includes the service-fee output, so
+  /// subtract it here; the fee is shown separately via [serviceFee].
+  Money get amount => Money.fromInt(
+      pendingTransactionDescription.amount - serviceFeeAtomic, CryptoCurrency.xeqm);
+
+  @override
+  Money? get serviceFee =>
+      serviceFeeAtomic > 0 ? Money.fromInt(serviceFeeAtomic, CryptoCurrency.xeqm) : null;
 
   Money get fee => Money.fromInt(pendingTransactionDescription.fee, CryptoCurrency.xeqm);
 

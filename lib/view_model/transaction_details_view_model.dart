@@ -1,3 +1,4 @@
+import 'package:cake_wallet/view_model/dashboard/transaction_list_item.dart';
 import "package:cake_wallet/bitcoin/bitcoin.dart";
 import "package:cake_wallet/core/address_validator.dart";
 import "package:cake_wallet/entities/priority_for_wallet_type.dart";
@@ -422,7 +423,7 @@ abstract class TransactionDetailsViewModelBase with Store {
       case WalletType.wownero:
         return 3;
       case WalletType.xeqm:
-        return 6; // xeqm-core DEFAULT_TX_SPENDABLE_AGE
+        return xeqmDisplayedConfirmations; // n/10 like the XEQMLabs GUI (funds unlock at 6)
       case WalletType.litecoin:
         final isPegOut = (transactionInfo.additionalInfo["isPegOut"] as bool?) ?? false;
         final fromPegOut = (transactionInfo.additionalInfo["fromPegOut"] as bool?) ?? false;

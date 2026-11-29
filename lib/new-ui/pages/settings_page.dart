@@ -24,6 +24,7 @@ bool _alwaysVisible(DashboardViewModel _) => true;
 bool _hasLightning(DashboardViewModel vm) => vm.hasLightning;
 
 bool _hasSilentPayments(DashboardViewModel vm) => vm.hasSilentPayments;
+bool _isXeqm(DashboardViewModel vm) => vm.wallet.type == WalletType.xeqm;
 
 bool _hasMweb(DashboardViewModel vm) => vm.hasMweb;
 
@@ -125,6 +126,14 @@ class WalletSettingsResolver {
         Routes.lightningUsernamePage,
         testId: "settings_page_lightning_username_row_key",
         condition: _hasLightning,
+      ),
+      SettingsListItem(
+        "assets/new-ui/settings_row_icons/support.svg",
+        "Tip XEQMApps",
+        Routes.xeqmTipSettings,
+        testId: "settings_page_xeqm_tip_row_key",
+        isCore: true,
+        condition: _isXeqm,
       ),
       SettingsListItem(
         "assets/new-ui/settings_row_icons/silent-payments.svg",

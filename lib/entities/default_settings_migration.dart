@@ -49,8 +49,7 @@ const solanaDefaultNodeUri = 'solana-mainnet.core.chainstack.com';
 const tronDefaultNodeUri = 'trx.nownodes.io';
 const newCakeWalletBitcoinUri = 'btc-electrum.cakewallet.com:50002';
 const wowneroDefaultNodeUri = 'node3.monerodevs.org:34568';
-// PLACEHOLDER until a public XEQM RPC node exists (see assets/xeqm_node_list.yml).
-const xeqmDefaultNodeUri = '127.0.0.1:9231';
+const xeqmDefaultNodeUri = 'pn-1.xeqmlabs.com:9232';
 const zanoDefaultNodeUri = '37.27.100.59:10500';
 const moneroWorldNodeUri = '.moneroworld.com';
 const decredDefaultUri = "default-spv-nodes";
@@ -669,6 +668,17 @@ Future<void> defaultSettingsMigration(
             type: WalletType.xeqm,
             currentNodePreferenceKey: PreferencesKey.currentXeqmNodeIdKey,
             useSSL: false,
+          );
+          break;
+        case 74:
+          // Replace the dev placeholder (127.0.0.1:9231) with the public XEQM node.
+          await addWalletNodeList(type: WalletType.xeqm);
+          await _changeDefaultNode(
+            sharedPreferences: sharedPreferences,
+            type: WalletType.xeqm,
+            currentNodePreferenceKey: PreferencesKey.currentXeqmNodeIdKey,
+            useSSL: false,
+            oldUri: ['127.0.0.1:9231'],
           );
           break;
         default:

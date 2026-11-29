@@ -93,6 +93,7 @@ import 'package:cake_wallet/src/screens/settings/other_settings_page.dart';
 import 'package:cake_wallet/src/screens/settings/privacy_page.dart';
 import 'package:cake_wallet/src/screens/settings/security_backup_page.dart';
 import 'package:cake_wallet/src/screens/settings/silent_payments_settings.dart';
+import 'package:cake_wallet/src/screens/settings/xeqm_tip_settings.dart';
 import 'package:cake_wallet/src/screens/settings/silent_payments_logs_page.dart';
 import 'package:cake_wallet/src/screens/setup_2fa/modify_2fa_page.dart';
 import 'package:cake_wallet/src/screens/setup_2fa/setup_2fa.dart';
@@ -143,6 +144,7 @@ import 'package:cw_core/unspent_coin_type.dart';
 import 'package:cw_core/utils/print_verbose.dart';
 import 'package:cw_core/wallet_info.dart';
 import 'package:cw_core/wallet_type.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cake_wallet/zcash/zcash_network_type.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -536,6 +538,11 @@ Route<dynamic> createRoute(RouteSettings settings) {
                   child: getIt.get<AuthPage>(
                       param1: settings.arguments as OnAuthenticationFinished, param2: false),
                   onWillPop: () async => false));
+
+    case Routes.xeqmTipSettings:
+      return handleRouteWithPlatformAwareness(
+        (context) => XeqmTipSettingsPage(getIt.get<SharedPreferences>()),
+      );
 
     case Routes.silentPaymentsSettings:
       return handleRouteWithPlatformAwareness(

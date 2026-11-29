@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:ffi';
 import 'dart:isolate';
+import 'dart:math';
 
 import 'package:cw_core/utils/print_verbose.dart';
 import 'package:cw_xeqm/api/account_list.dart';
@@ -16,6 +17,17 @@ const xeqmSpendableAge = 6;
 const xeqmBlocksPerDay = 1440;
 
 int getSyncingHeight() => xeqm.Wallet_blockChainHeight(wptr!);
+
+/// True while the wallet's background refresh holds the wallet lock. Never blocks.
+///
+/// XEQM's (Oxen) WalletImpl takes the refresh lock (m_refreshMutex2) in almost every call,
+/// including blockChainHeight/balance/history, and the refresh thread holds it for a whole
+/// refresh pass incl. daemon RPCs. A wallet call from the UI isolate during a refresh blocks
+/// the UI thread ("app not responding"). Check this first and skip non-urgent work.
+bool isRefreshingNow() {
+  if (wptr == null) return false;
+  return xeqm.Wallet_isRefreshing(wptr!, maxWaitMs: 0);
+}
 
 bool isNeededToRefresh() {
   final ret = xeqm.cw_WalletListener_isNeedToRefresh(getWlptr());
@@ -78,14 +90,27 @@ int getCurrentHeight() {
 }
 
 int cachedNodeHeight = 0;
+Future<int>? _nodeHeightInFlight;
+
+/// Fetches the daemon height off the UI isolate. Concurrent callers share one request.
+Future<int> refreshNodeHeight() {
+  if (wptr == null) return Future.value(0);
+  final inFlight = _nodeHeightInFlight;
+  if (inFlight != null) return inFlight;
+  final wptrAddress = wptr!.address;
+  final f = Isolate.run(() => xeqm.Wallet_daemonBlockChainHeight(Pointer.fromAddress(wptrAddress)))
+      .then((h) {
+    cachedNodeHeight = h;
+    return h;
+  }).catchError((Object _) => cachedNodeHeight).whenComplete(() => _nodeHeightInFlight = null);
+  _nodeHeightInFlight = f;
+  return f;
+}
+
+/// Last known daemon height without waiting (may be stale or 0); also starts a refresh.
 int getNodeHeightSync() {
   if (wptr == null) return 0;
-  (() async {
-    final wptrAddress = wptr!.address;
-    cachedNodeHeight = await Isolate.run(() async {
-      return xeqm.Wallet_daemonBlockChainHeight(Pointer.fromAddress(wptrAddress));
-    });
-  })();
+  unawaited(refreshNodeHeight());
   return cachedNodeHeight;
 }
 
@@ -94,7 +119,7 @@ bool isConnectedSync() {
   return xeqm.Wallet_connected(wptr!) == 1; // 0 disconnected, 1 connected, 2 wrong version
 }
 
-/// Points the wallet at an XEQM daemon RPC endpoint (host:port, default port 9231).
+/// Points the wallet at an XEQM daemon RPC endpoint (host:port; public nodes use 9232).
 /// XEQM's wallet API has no SOCKS proxy support, so Tor is not available for XEQM.
 Future<bool> setupNodeSync(
     {required String address, String? login, String? password, bool useSSL = false}) async {
@@ -133,17 +158,20 @@ int lastStoreHeight = 0;
 
 Future<void> storeSync() async {
   final addr = wptr!.address;
-  final synchronized = await Isolate.run(() {
-    return xeqm.Wallet_synchronized(Pointer.fromAddress(addr));
+  // Both calls run off the UI isolate: blockChainHeight takes the wallet lock (see isRefreshingNow).
+  // (no records here: cw_xeqm's SDK constraint predates Dart 3)
+  final info = await Isolate.run(() {
+    final w = Pointer<Void>.fromAddress(addr);
+    return <int>[xeqm.Wallet_synchronized(w) ? 1 : 0, xeqm.Wallet_blockChainHeight(w)];
   });
+  final synchronized = info[0] == 1;
+  final height = info[1];
   // While catching up on a long sync, only store every 5000 blocks.
-  if (lastStorePointer == wptr!.address &&
-      lastStoreHeight + 5000 > xeqm.Wallet_blockChainHeight(wptr!) &&
-      !synchronized) {
+  if (lastStorePointer == addr && lastStoreHeight + 5000 > height && !synchronized) {
     return;
   }
-  lastStorePointer = wptr!.address;
-  lastStoreHeight = xeqm.Wallet_blockChainHeight(wptr!);
+  lastStorePointer = addr;
+  lastStoreHeight = height;
   await storeMutex.acquire();
   try {
     await Isolate.run(() {
@@ -152,6 +180,15 @@ Future<void> storeSync() async {
   } finally {
     storeMutex.release();
   }
+}
+
+/// Rewrites the wallet's keys file by setting the (same) password, off the UI isolate.
+/// Needed to persist the refresh-from height: it lives in the keys file ("refresh_height"),
+/// which a normal store() does not rewrite, so a rescan height would revert on next open.
+Future<void> persistKeysFile(String password) async {
+  if (wptr == null) return;
+  final addr = wptr!.address;
+  await Isolate.run(() => xeqm.Wallet_setPassword(Pointer.fromAddress(addr), password: password));
 }
 
 void setPasswordSync(String password) {
@@ -186,6 +223,9 @@ class SyncListener {
   int _cachedBlockchainHeight;
   int _lastKnownBlockHeight;
   int _initialSyncHeight;
+  int _lastKnownNodeHeight = 0;
+  int _ticksSinceEmit = 0;
+  static const int _heartbeatTicks = 5;
 
   Future<int> getNodeHeightOrUpdate(int baseHeight) async {
     if (_cachedBlockchainHeight < baseHeight || _cachedBlockchainHeight == 0) {
@@ -198,8 +238,29 @@ class SyncListener {
   void start() {
     _cachedBlockchainHeight = 0;
     _lastKnownBlockHeight = 0;
+    _lastKnownNodeHeight = 0;
+    _ticksSinceEmit = 0;
     _initialSyncHeight = 0;
     _updateSyncInfoTimer ??= Timer.periodic(Duration(milliseconds: 1200), (_) async {
+      // Don't touch the wallet from the UI isolate while a refresh holds its lock;
+      // the new-transaction flag stays set and is handled on a later tick.
+      // A long catch-up is one refresh pass, so still report progress from lock-free values:
+      // the listener's last newBlock height and the cached daemon height (refreshed in an isolate).
+      if (isRefreshingNow()) {
+        final listenerHeight = xeqm.cw_WalletListener_height(getWlptr());
+        final nodeHeight = cachedNodeHeight;
+        unawaited(refreshNodeHeight());
+        final left = nodeHeight - listenerHeight;
+        // Only while clearly still syncing: that branch of onNewBlock makes no wallet calls.
+        if (listenerHeight > 0 && nodeHeight > 0 && left >= 100) {
+          if (_initialSyncHeight <= 0) _initialSyncHeight = listenerHeight;
+          final track = nodeHeight - _initialSyncHeight;
+          final ptc = track <= 0 ? 0.0 : (listenerHeight - _initialSyncHeight) / track;
+          onNewBlock.call(listenerHeight, left, ptc.clamp(0.0, 1.0));
+        }
+        return;
+      }
+
       if (isNewTransactionExist()) {
         onNewTransaction();
       }
@@ -214,19 +275,34 @@ class SyncListener {
         _initialSyncHeight = syncHeight;
       }
 
-      final bchHeight = await getNodeHeightOrUpdate(syncHeight);
-
-      if (_lastKnownBlockHeight == syncHeight) {
+      // Same guards as cw_monero's SyncListener:
+      // - no node height yet (not connected / first fetch pending): retry next tick, and do
+      //   NOT mark this wallet height as handled, or a synced wallet never reports;
+      // - node height can trail the wallet by a block, so clamp with max();
+      // - re-emit every few ticks even when nothing changed (heartbeat).
+      final nodeHeight = await getNodeHeightOrUpdate(syncHeight);
+      if (nodeHeight == 0) {
         return;
       }
+      final bchHeight = max(nodeHeight, syncHeight);
+
+      _ticksSinceEmit++;
+      final nothingChanged =
+          _lastKnownBlockHeight == syncHeight && _lastKnownNodeHeight == nodeHeight;
+      if (nothingChanged && _ticksSinceEmit < _heartbeatTicks) {
+        return;
+      }
+      _ticksSinceEmit = 0;
 
       _lastKnownBlockHeight = syncHeight;
+      _lastKnownNodeHeight = nodeHeight;
       final track = bchHeight - _initialSyncHeight;
       final diff = track - (bchHeight - syncHeight);
       final ptc = diff <= 0 ? 0.0 : diff / track;
       final left = bchHeight - syncHeight;
 
       if (syncHeight < 0 || left < 0) {
+        printV("xeqm: not calling onNewBlock: syncHeight: $syncHeight, left: $left");
         return;
       }
 
@@ -253,9 +329,16 @@ void startRefresh() => startRefreshSync();
 
 Future<void> store() => storeSync();
 
-Future<bool> isConnected() async => isConnectedSync();
+/// Wallet_connected takes the wallet lock and makes a daemon RPC, so run it off the UI isolate.
+Future<bool> isConnected() async {
+  if (wptr == null) return false;
+  final addr = wptr!.address;
+  return await Isolate.run(() => xeqm.Wallet_connected(Pointer.fromAddress(addr))) == 1;
+}
 
-Future<int> getNodeHeight() async => getNodeHeightSync();
+/// Current daemon height. Waits for a fresh value: returning the stale cache here made the
+/// sync listener compute a negative "blocks left" for a fully synced wallet and stall.
+Future<int> getNodeHeight() => refreshNodeHeight();
 
 void rescanBlockchainAsync() => xeqm.Wallet_rescanBlockchainAsync(wptr!);
 

@@ -30,6 +30,8 @@ class PreferencesKey {
   static const currentWowneroNodeIdKey = 'current_node_id_wow';
   static const currentZcashNodeIdKey = 'current_node_id_zec';
   static const currentXeqmNodeIdKey = 'current_node_id_xeqm';
+  /// XEQM "Tip XEQMApps" switch (default on when unset).
+  static const xeqmTipEnabled = 'xeqm_tip_enabled';
   static const currentTransactionPriorityKeyLegacy = 'current_fee_priority';
   static const currentBalanceDisplayModeKey = 'current_balance_display_mode';
   static const displayAmountsInSatoshi = 'display_amounts_in_satoshi';
