@@ -1,7 +1,6 @@
 -
   uri: solana-mainnet.core.chainstack.com
   useSSL: true
-  isDefault: true
   isEnabledForAutoSwitching: true
   label: "Chainstack"
 -
@@ -15,6 +14,7 @@
   label: "Solana Beta"
 -
   uri: solana-rpc.publicnode.com:443
+  isDefault: true
   useSSL: true
   isEnabledForAutoSwitching: true
   label: "PublicNode"

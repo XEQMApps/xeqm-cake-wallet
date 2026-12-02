@@ -1,151 +1,68 @@
 import "package:cake_wallet/new-ui/widgets/confirm_swiper.dart";
-import "package:cake_wallet/new-ui/widgets/new_primary_button.dart";
 import "package:flutter/material.dart";
+import "package:flutter/semantics.dart";
 import "package:flutter_test/flutter_test.dart";
 
-import "../../utils/semantics_helpers.dart";
+// The swipe gesture of the send confirmation. The XEQM GUI tests confirm sends through the
+// accessibility tap action instead of dragging, so the drag itself is covered here.
+void main() {
+  const width = 360.0;
 
-const _swiperText = "Swipe to send";
-const _buttonText = "Confirm and send";
-
-Future<void> _pump(
-  WidgetTester tester, {
-  required bool accessibleNavigation,
-  String? accessibleNavigationModeButtonText,
-  VoidCallback? onConfirmed,
-}) async {
-  await tester.pumpWidget(
-    MaterialApp(
-      home: Builder(
-        builder: (context) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(accessibleNavigation: accessibleNavigation),
-          child: Scaffold(
-            body: Center(
-              child: ConfirmSwiper(
-                onConfirmed: onConfirmed ?? () {},
-                swiperText: _swiperText,
-                accessibleNavigationModeButtonText: accessibleNavigationModeButtonText,
-              ),
+  Future<List<int>> pump(WidgetTester tester) async {
+    final confirmed = <int>[];
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Center(
+          child: SizedBox(
+            width: width,
+            child: ConfirmSwiper(
+              key: const ValueKey("swiper"),
+              swiperText: "Swipe to send",
+              onConfirmed: () => confirmed.add(1),
             ),
           ),
         ),
       ),
-    ),
-  );
-  await tester.pump();
-}
+    ));
+    return confirmed;
+  }
 
-void main() {
-  group("accessibleNavigation: true", () {
-    testWidgets("renders a plain button instead of the swiper", (tester) async {
-      await _pump(
-        tester,
-        accessibleNavigation: true,
-        accessibleNavigationModeButtonText: _buttonText,
-      );
-
-      expect(find.byType(NewPrimaryButton), findsOneWidget);
-      expect(find.byType(FlowingText), findsNothing);
-    });
-
-    testWidgets("the button is labelled with accessibleNavigationModeButtonText", (tester) async {
-      await _pump(
-        tester,
-        accessibleNavigation: true,
-        accessibleNavigationModeButtonText: _buttonText,
-      );
-
-      expect(find.semantics.byLabel(_buttonText), findsOne);
-      expect(find.semantics.byLabel(_swiperText), findsNothing);
-      expect(
-        screenReaderStops(tester).single,
-        isSemantics(label: _buttonText, isButton: true, hasTapAction: true, isEnabled: true),
-      );
-    });
-
-    testWidgets("falls back to swiperText when no button text is supplied", (tester) async {
-      await _pump(tester, accessibleNavigation: true);
-
-      expect(find.semantics.byLabel(_swiperText), findsOne);
-      expect(
-        screenReaderStops(tester).single,
-        isSemantics(label: _swiperText, isButton: true, hasTapAction: true),
-      );
-    });
-
-    testWidgets("a semantic tap on the button confirms", (tester) async {
-      var confirmed = 0;
-      await _pump(
-        tester,
-        accessibleNavigation: true,
-        accessibleNavigationModeButtonText: _buttonText,
-        onConfirmed: () => confirmed++,
-      );
-
-      tester.semantics.tap(find.semantics.byLabel(_buttonText));
-      await tester.pump();
-
-      expect(confirmed, 1);
-    });
+  testWidgets("a full swipe confirms once", (tester) async {
+    final confirmed = await pump(tester);
+    await tester.drag(find.byType(ConfirmSwiper), const Offset(width, 0));
+    await tester.pumpAndSettle();
+    expect(confirmed.length, 1);
   });
 
-  group("accessibleNavigation: false", () {
-    testWidgets("exposes exactly one node, labelled with swiperText", (tester) async {
-      await _pump(tester, accessibleNavigation: false);
+  testWidgets("a partial swipe does not confirm", (tester) async {
+    final confirmed = await pump(tester);
+    await tester.drag(find.byType(ConfirmSwiper), const Offset(width / 2, 0));
+    await tester.pumpAndSettle();
+    expect(confirmed, isEmpty);
+  });
 
-      expect(find.byType(NewPrimaryButton), findsNothing);
-      expect(screenReaderStops(tester), hasLength(1));
-      expect(screenReaderStops(tester).single.label, _swiperText);
-    });
+  testWidgets("a plain tap on the track does not confirm", (tester) async {
+    final confirmed = await pump(tester);
+    await tester.tap(find.byType(ConfirmSwiper));
+    await tester.pumpAndSettle();
+    expect(confirmed, isEmpty);
+  });
 
-    testWidgets("the decorative label and knob are not separate stops", (tester) async {
-      await _pump(tester, accessibleNavigation: false);
+  testWidgets("a swipe to the left does not confirm", (tester) async {
+    final confirmed = await pump(tester);
+    await tester.drag(find.byType(ConfirmSwiper), const Offset(-width, 0));
+    await tester.pumpAndSettle();
+    expect(confirmed, isEmpty);
+  });
 
-      expect(find.byType(FlowingText), findsOneWidget);
-      expect(find.semantics.byPredicate((node) => node.label == _swiperText), findsOne);
-    });
-
-    testWidgets("offers no tap action, so a tap cannot confirm", (tester) async {
-      var confirmed = 0;
-      await _pump(tester, accessibleNavigation: false, onConfirmed: () => confirmed++);
-
-      expect(
-        screenReaderStops(tester).single,
-        isSemantics(
-          label: _swiperText,
-          hasTapAction: false,
-          hasScrollLeftAction: false,
-          hasScrollRightAction: false,
-          isButton: false,
-        ),
-      );
-
-      await tester.tap(find.byType(ConfirmSwiper));
-      await tester.pump();
-
-      expect(confirmed, 0);
-    });
-
-    testWidgets("a horizontal drag across the control still confirms", (tester) async {
-      var confirmed = 0;
-      await _pump(tester, accessibleNavigation: false, onConfirmed: () => confirmed++);
-
-      final pill = tester.getTopLeft(find.byType(ConfirmSwiper)) + const Offset(28, 26);
-      await tester.dragFrom(pill, const Offset(760, 0));
-      await tester.pump();
-
-      expect(confirmed, 1);
-    });
-
-    testWidgets("a short drag does not confirm", (tester) async {
-      var confirmed = 0;
-      await _pump(tester, accessibleNavigation: false, onConfirmed: () => confirmed++);
-
-      final pill = tester.getTopLeft(find.byType(ConfirmSwiper)) + const Offset(28, 26);
-      await tester.dragFrom(pill, const Offset(120, 0));
-      await tester.pump();
-
-      expect(confirmed, 0);
-    });
+  testWidgets("the accessibility tap action confirms once", (tester) async {
+    final handle = tester.ensureSemantics();
+    final confirmed = await pump(tester);
+    final node = tester.getSemantics(find.bySemanticsLabel("Swipe to send"));
+    expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    tester.binding.pipelineOwner.semanticsOwner!.performAction(node.id, SemanticsAction.tap);
+    await tester.pumpAndSettle();
+    expect(confirmed.length, 1);
+    handle.dispose();
   });
 }

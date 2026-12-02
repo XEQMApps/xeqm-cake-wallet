@@ -1,3 +1,4 @@
+import 'package:cw_xeqm/api/exceptions/wallet_invalid_password_exception.dart';
 import 'dart:io';
 
 import "package:cw_core/exceptions/cake_exception.dart";
@@ -104,6 +105,8 @@ class XeqmWalletService extends WalletService<
       return _initWallet(walletInfo, password);
     } catch (e) {
       printV('XeqmWalletService.openWallet ($attempt) error: $e');
+      // A wrong password says nothing about the files: never restore or drop the cache for it.
+      if (e is WalletInvalidPasswordException) rethrow;
       // Same recovery ladder as Cake's Monero wallet: restore the backup copy, then drop the
       // cache (the keys file is kept, the wallet rescans), then give up.
       switch (attempt) {

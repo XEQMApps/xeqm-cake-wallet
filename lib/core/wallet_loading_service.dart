@@ -4,6 +4,7 @@ import 'package:cake_wallet/core/generate_wallet_password.dart';
 import 'package:cake_wallet/core/key_service.dart';
 import 'package:cake_wallet/entities/preferences_key.dart';
 import 'package:cake_wallet/generated/i18n.dart';
+import 'package:cake_wallet/core/wallet_password_lockout.dart';
 import 'package:cake_wallet/main.dart';
 import 'package:cake_wallet/new-ui/widgets/wallet_deprecation_popup.dart';
 import 'package:cake_wallet/reactions/on_authentication_state_change.dart';
@@ -76,6 +77,13 @@ class WalletLoadingService {
 
       return wallet;
     } catch (error, stack) {
+      // A wrong password is not a corrupted wallet: hand it straight back to the unlock screen.
+      // (The handling below would open other wallets, switch the current one and show the
+      // "corrupted" popup - wrong for a typo, and it would defeat WalletPasswordLockout.)
+      if (password != null &&
+          WalletPasswordLockout.isWrongPassword(error, S.current.invalid_password)) {
+        rethrow;
+      }
       String corruptedWalletsSeeds = "Corrupted wallets seeds (if retrievable, empty otherwise):";
 
       if (error is WalletDeprecationException) {

@@ -35,6 +35,17 @@ int xeqmServiceFeeFor(int amount) {
   return percentage > minimum ? percentage : minimum;
 }
 
+/// For "send all" once the network fee is known exactly: splits [available] (balance minus that
+/// fee) into [amount, tip] with amount + tip == available, so the account ends at exactly 0.
+/// amount is the largest A with A + fee(A) <= available; the tip is the rest: the 0.25% (or the
+/// minimum) plus the few atomic units the percentage rounds away. Null if nothing can be sent.
+/// (A list, not a record: cw_xeqm's SDK constraint predates Dart 3.)
+List<int>? xeqmSendAllSplit(int available) {
+  final amount = xeqmSendAllAmount(available);
+  if (amount == null) return null;
+  return [amount, available - amount];
+}
+
 /// For "send all": the largest recipient amount A with A + fee(A) <= [available].
 /// Returns null if [available] can't cover even the minimum fee plus something to send.
 int? xeqmSendAllAmount(int available) {

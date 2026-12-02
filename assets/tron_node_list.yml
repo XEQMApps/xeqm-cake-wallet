@@ -5,11 +5,11 @@
   label: "TronGrid"
 -
   uri: tron-rpc.publicnode.com:443
+  isDefault: true
   useSSL: true
   label: "PublicNode"
-- 
+-
   uri: trx.nownodes.io
-  isDefault: true
   useSSL: true
   isEnabledForAutoSwitching: true
   label: "NOWNodes"

@@ -4,7 +4,10 @@ import 'package:cake_wallet/routes.dart';
 import 'package:cake_wallet/src/screens/base_page.dart';
 import 'package:cake_wallet/src/screens/new_wallet/widgets/grouped_wallet_expansion_tile.dart';
 import 'package:cake_wallet/src/widgets/cake_image_widget.dart';
+import 'package:cake_wallet/src/screens/auth/auth_page.dart';
+import 'package:cake_wallet/src/screens/wallet_unlock/wallet_unlock_arguments.dart';
 import 'package:cake_wallet/src/widgets/primary_button.dart';
+import 'package:cake_wallet/store/settings_store.dart';
 import 'package:cake_wallet/themes/core/material_base_theme.dart';
 import 'package:cake_wallet/view_model/wallet_groups_display_view_model.dart';
 import 'package:cw_core/currency_for_wallet_type.dart';
@@ -149,7 +152,29 @@ class WalletGroupsDisplayBody extends StatelessWidget {
   }
 
   Future<void> onTypeSelected(BuildContext context) async {
-    final mnemonic = await walletGroupsDisplayViewModel.getSelectedWalletMnemonic();
+    String? mnemonic;
+    if (SettingsStoreBase.walletPasswordDirectInput) {
+      // No stored wallet passwords on this platform (Linux): opening the selected wallet needs
+      // the user's password, as for login, switching and renaming. Without it the seed came
+      // back empty and the page showed "Corrupted seeds" for a healthy wallet (A17).
+      final walletToUse = walletGroupsDisplayViewModel.selectedWalletToUse;
+      await Navigator.of(context).pushNamed(
+        Routes.walletUnlockLoadable,
+        arguments: WalletUnlockArguments(
+          walletName: walletToUse.name,
+          walletType: walletToUse.type,
+          authPasswordHandler: (String password) async {
+            mnemonic = await walletGroupsDisplayViewModel.loadSelectedWalletSeed(password);
+          },
+          callback: (bool isAuthenticatedSuccessfully, AuthPageState auth) async {
+            if (isAuthenticatedSuccessfully) auth.close();
+          },
+        ),
+      );
+      if (mnemonic == null) return; // cancelled, or the password was never accepted
+    } else {
+      mnemonic = await walletGroupsDisplayViewModel.getSelectedWalletMnemonic();
+    }
     if (context.mounted) {
       Navigator.of(context).pushNamed(
         Routes.newWallet,

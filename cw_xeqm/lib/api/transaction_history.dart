@@ -49,10 +49,13 @@ Future<List<Transaction>> getAllTransactions() async {
 
   // Locked funds without a matching pending entry (e.g. change still unlocking): show a
   // placeholder so the balance difference is explained in the history, as Cake does for Monero.
-  final accts = xeqm.Wallet_numSubaddressAccounts(wptr!);
+  // Balances come from a background-isolate snapshot (they take the wallet lock; see
+  // getBalanceSnapshot); without one the placeholders are skipped this round.
+  final snapshot = await getBalanceSnapshot();
+  final accts = snapshot == null ? 0 : snapshot[0];
   for (var i = 0; i < accts; i++) {
-    final fullBalance = xeqm.Wallet_balance(wptr!, accountIndex: i);
-    final availBalance = xeqm.Wallet_unlockedBalance(wptr!, accountIndex: i);
+    final fullBalance = snapshot![1 + 2 * i];
+    final availBalance = snapshot[2 + 2 * i];
     if (fullBalance > availBalance &&
         list.where((e) => e.accountIndex == i && e.isConfirmed == false).isEmpty) {
       dummyTxs.add(Transaction.dummy(
@@ -146,6 +149,12 @@ Future<PendingTransactionDescription> createTransactionMultDest(
   return _describe(Pointer.fromAddress(ptxAddr));
 }
 
+/// Frees a built transaction that will not be sent (nothing reaches the network before commit).
+void disposeTransaction(int pointerAddress) {
+  if (wptr == null || pointerAddress == 0) return;
+  xeqm.Wallet_disposeTransaction(wptr!, pendingTx: Pointer.fromAddress(pointerAddress));
+}
+
 Future<void> commitTransactionFromPointerAddress({required int address}) =>
     commitTransaction(transactionPointer: Pointer.fromAddress(address));
 
@@ -196,6 +205,27 @@ class Transaction {
   late final bool isConfirmed = !isPending;
   final String hash;
   final String key;
+  /// Where an outgoing transaction sent to (wallet2 keeps these for sends made by this wallet
+  /// once they are mined; empty for incoming, for sends still in the pool, and for sends made
+  /// before the wallet was restored from seed). Two lists, not records: cw_xeqm is SDK < 3.0.
+  final List<String> destinationAddresses;
+  final List<int> destinationAmounts;
+
+  /// XEQM transaction type, matching the XEQMLabs GUI's labels: 'miner', 'snode' (service node
+  /// reward), 'stake', 'unlock_request', or '' for a normal send/receive.
+  final String xeqmType;
+
+  /// Stake-unlock requests carry no funds: an outgoing tx with amount 0 and fee 0
+  /// (real sends always have a fee). Same rule as the GUI's tx_list.vue displayType().
+  static String _type(Pointer<Void> txInfo) {
+    if (xeqm.TransactionInfo_isMinerReward(txInfo)) return 'miner';
+    if (xeqm.TransactionInfo_isServiceNodeReward(txInfo)) return 'snode';
+    if (xeqm.TransactionInfo_isStake(txInfo)) return 'stake';
+    if (xeqm.TransactionInfo_direction(txInfo) == 1 &&
+        xeqm.TransactionInfo_amount(txInfo) == 0 &&
+        xeqm.TransactionInfo_fee(txInfo) == 0) return 'unlock_request';
+    return '';
+  }
 
   Map<String, dynamic> toJson() {
     return {
@@ -215,6 +245,7 @@ class Transaction {
       "timeStamp": timeStamp.toIso8601String(),
       "isConfirmed": isConfirmed,
       "hash": hash,
+      "xeqmType": xeqmType,
     };
   }
 
@@ -226,9 +257,20 @@ class Transaction {
     return raw.split(xeqm.xeqmSeparator).map((e) => int.tryParse(e.trim()) ?? 0).toList();
   }
 
+  static List<String> _destAddresses(Pointer<Void> txInfo) => List.generate(
+      xeqm.TransactionInfo_transfers_count(txInfo),
+      (i) => xeqm.TransactionInfo_transfers_address(txInfo, index: i));
+
+  static List<int> _destAmounts(Pointer<Void> txInfo) => List.generate(
+      xeqm.TransactionInfo_transfers_count(txInfo),
+      (i) => xeqm.TransactionInfo_transfers_amount(txInfo, index: i));
+
   Transaction({required this.txInfo})
       : displayLabel = xeqm.TransactionInfo_label(txInfo),
-        hash = xeqm.TransactionInfo_hash(txInfo),
+        destinationAddresses = _destAddresses(txInfo),
+        destinationAmounts = _destAmounts(txInfo),
+        xeqmType = _type(txInfo),
+        hash =xeqm.TransactionInfo_hash(txInfo),
         timeStamp = DateTime.fromMillisecondsSinceEpoch(
           xeqm.TransactionInfo_timestamp(txInfo) * 1000,
         ),
@@ -258,5 +300,8 @@ class Transaction {
       required this.isSpend,
       required this.hash,
       required this.key,
-      required this.txInfo});
+      required this.txInfo})
+      : destinationAddresses = const [],
+        destinationAmounts = const [],
+        xeqmType = '';
 }

@@ -305,6 +305,8 @@ abstract class WalletAddressListViewModelBase extends WalletChangeListenerViewMo
           isPrimary: subaddress == primaryAddress,
           name: subaddress.label,
           address: subaddress.address,
+          balance: subaddress.received,
+          txCount: subaddress.txCount,
         );
       });
       addressList.addAll(addressItems);

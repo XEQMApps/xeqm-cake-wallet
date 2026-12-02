@@ -19,6 +19,10 @@ class WalletEditPageRobot extends BaseRobot {
 
     final field = find.descendant(of: input, matching: find.byType(EditableText));
 
+    // Click into the field first: after the name-taken dialog closes the page has no focus, and
+    // enterText alone then never reaches the field (Linux desktop).
+    await tester.tap(field.first, warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(field.first, name);
 
     await tester.pump(const Duration(milliseconds: 300));

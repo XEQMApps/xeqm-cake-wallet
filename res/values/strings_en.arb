@@ -1703,6 +1703,13 @@
   "zcash_card_warning": "Do not close the app until the procedure completes, if you do so this process will need to restart from scratch.",
   "zcash_network_upgrade": "Zcash Network Upgrade",
   "zcash_network_upgrade_desc_1": "Zcash has undergone a network upgrade called Ironwood that requires migration of funds before they can be spent. This migration is automatic, privacy-preserving, and starts as soon as you open your Zcash wallet.",
+  "xeqm_tx_miner_reward": "Miner reward",
+  "xeqm_tx_service_node_reward": "Service node reward",
+  "xeqm_tx_stake": "Stake",
+  "xeqm_tx_unlock_request": "Unlock request",
+  "xeqm_swaps_unavailable":"XEQM swaps aren't available yet",
+  "xeqm_swaps_unavailable_desc": "No exchange provider supports XEQM yet.",
+  "xeqm_swap_availability_note": "Swaps depend on the exchange provider, so some may not be available in this build.",
   "zcash_network_upgrade_desc_2": "When the migration finishes, your Available Balance will return to normal, and you can continue to send and receive Zcash as usual.",
   "zcash_network_upgrade_desc_3": "Please allow your Zcash wallet to finishing syncing, and then leave the app open until migration finishes which can take a few minutes depending on the balance."
 }

@@ -45,11 +45,13 @@ const polygonDefaultNodeUri = 'polygon-bor-rpc.publicnode.com';
 const cakeWalletBitcoinCashDefaultNodeUri = 'bitcoincash.stackwallet.com:50002';
 const nanoDefaultNodeUri = 'rpc.nano.to';
 const nanoDefaultPowNodeUri = 'rpc.nano.to';
-const solanaDefaultNodeUri = 'solana-mainnet.core.chainstack.com';
-const tronDefaultNodeUri = 'trx.nownodes.io';
+// Key-free public nodes: our build has none of Cake's private node API keys (Chainstack, Ankr,
+// NowNodes), so keyed defaults show Offline (decided 2026-12-01).
+const solanaDefaultNodeUri = 'solana-rpc.publicnode.com:443';
+const tronDefaultNodeUri = 'tron-rpc.publicnode.com:443';
 const newCakeWalletBitcoinUri = 'btc-electrum.cakewallet.com:50002';
 const wowneroDefaultNodeUri = 'node3.monerodevs.org:34568';
-const xeqmDefaultNodeUri = 'pn-1.xeqmlabs.com:9232';
+const xeqmDefaultNodeUri = 'pn-2.xeqmlabs.com:9232';
 const zanoDefaultNodeUri = '37.27.100.59:10500';
 const moneroWorldNodeUri = '.moneroworld.com';
 const decredDefaultUri = "default-spv-nodes";
@@ -679,6 +681,43 @@ Future<void> defaultSettingsMigration(
             currentNodePreferenceKey: PreferencesKey.currentXeqmNodeIdKey,
             useSSL: false,
             oldUri: ['127.0.0.1:9231'],
+          );
+          break;
+        case 75:
+          // Move off nodes that need Cake's private API keys (empty in this build) to the
+          // key-free PublicNode endpoints. Only users still on a keyed node are moved.
+          await _changeDefaultNode(
+            sharedPreferences: sharedPreferences,
+            type: WalletType.solana,
+            currentNodePreferenceKey: PreferencesKey.currentSolanaNodeIdKey,
+            newDefaultUri: solanaDefaultNodeUri,
+            oldUri: ['solana-mainnet.core.chainstack.com', 'rpc.ankr.com'],
+          );
+          await _changeDefaultNode(
+            sharedPreferences: sharedPreferences,
+            type: WalletType.tron,
+            currentNodePreferenceKey: PreferencesKey.currentTronNodeIdKey,
+            newDefaultUri: tronDefaultNodeUri,
+            oldUri: ['nownodes.io'],
+          );
+          await _changeDefaultNode(
+            sharedPreferences: sharedPreferences,
+            type: WalletType.base,
+            currentNodePreferenceKey: PreferencesKey.currentBaseNodeIdKey,
+            newDefaultUri: baseDefaultNodeUri,
+            oldUri: ['nownodes.io'],
+          );
+          break;
+        case 76:
+          // XEQM default node pn-1 -> pn-2. Only users still on pn-1 are moved.
+          await addWalletNodeList(type: WalletType.xeqm);
+          await _changeDefaultNode(
+            sharedPreferences: sharedPreferences,
+            type: WalletType.xeqm,
+            currentNodePreferenceKey: PreferencesKey.currentXeqmNodeIdKey,
+            newDefaultUri: xeqmDefaultNodeUri,
+            useSSL: false,
+            oldUri: ['pn-1.xeqmlabs.com'],
           );
           break;
         default:

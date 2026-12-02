@@ -56,7 +56,12 @@ class CWXeqmSubaddressList extends XeqmSubaddressList {
   ObservableList<XeqmSubaddress> get subaddresses {
     final xeqmWallet = _wallet as XeqmWallet;
     final subAddresses = xeqmWallet.walletAddresses.subaddressList.subaddresses
-        .map((sub) => XeqmSubaddress(id: sub.id, address: sub.address, label: sub.label))
+        .map((sub) => XeqmSubaddress(
+            id: sub.id,
+            address: sub.address,
+            label: sub.label,
+            received: sub.balance,
+            txCount: sub.txCount))
         .toList();
     return ObservableList<XeqmSubaddress>.of(subAddresses);
   }
@@ -187,6 +192,12 @@ class CWXeqm extends Xeqm {
 
   @override
   Future<int> getCurrentHeight() async => xeqm_wallet_api.getCurrentHeight();
+
+  @override
+  (int, int) getTotalBalances(Object wallet) {
+    final w = wallet as XeqmWallet;
+    return (w.totalFullBalance, w.totalUnlockedBalance);
+  }
 
   @override
   (int, int) getSyncHeights(Object wallet) {

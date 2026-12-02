@@ -50,6 +50,8 @@ class TestWallets {
         return secrets.dogeTestWalletSeeds;
       case WalletType.zcash:
         return secrets.zcashTestWalletSeeds;
+      case WalletType.xeqm:
+        return secrets.xeqmTestWalletSeeds;
       case WalletType.none:
       case WalletType.haven:
       case WalletType.banano:
@@ -94,6 +96,7 @@ class TestWallets {
       case WalletType.none:
       case WalletType.haven:
       case WalletType.banano:
+      case WalletType.xeqm:
         return "";
     }
   }
@@ -103,4 +106,6 @@ class TestWallets {
   static String get moneroRestoreBlockHeight => secrets.moneroTestWalletBlockHeight;
 
   static String get zcashRestoreHeight => secrets.zcashTestWalletRestoreHeight;
+
+  static String get xeqmRestoreHeight => secrets.xeqmTestWalletRestoreHeight;
 }

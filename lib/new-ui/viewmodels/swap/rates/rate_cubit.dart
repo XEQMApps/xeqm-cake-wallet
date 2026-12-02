@@ -7,6 +7,7 @@ import "package:cake_wallet/new-ui/viewmodels/swap/util/provider_rate.dart";
 import "package:cake_wallet/utils/exchange_provider_logger.dart";
 import "package:cake_wallet/utils/list_extension.dart";
 import "package:cw_core/amount/money.dart";
+import "package:cw_core/crypto_currency.dart";
 import "package:cw_core/utils/print_verbose.dart";
 import "package:meta/meta.dart";
 
@@ -24,6 +25,13 @@ class RateCubit extends Cubit<RateState> {
       RateRequest request, {
         required bool isExternalSend,
       }) async {
+    // XEQM: no exchange provider lists XEQM yet; don't query them, show "not available yet".
+    if (request.depositCurrency == CryptoCurrency.xeqm ||
+        request.payoutCurrency == CryptoCurrency.xeqm) {
+      emit(RatesNotFound(request, xeqmUnavailable: true));
+      return;
+    }
+
     if(request.amount.isZero) {
       emit(RatesNotLoaded(request));
       return;

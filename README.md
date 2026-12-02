@@ -20,6 +20,7 @@ Cake Wallet includes support for several cryptocurrencies, including:
 * Decred (DCR)
 * XEQMLabs (XEQM)
 
+
 ## Features
 
 ### App-Wide Features

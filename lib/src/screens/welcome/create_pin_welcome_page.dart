@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:auto_size_text/auto_size_text.dart';
+import 'package:cake_wallet/entities/xeqm_edition.dart';
 import 'package:cake_wallet/src/widgets/cake_image_widget.dart';
 import 'package:cake_wallet/src/widgets/scrollable_with_bottom_section.dart';
 import 'package:flutter/gestures.dart';
@@ -172,7 +173,27 @@ class CreatePinWelcomePage extends BasePage {
                             ),
                           ],
                         ),
-                        SizedBox(height: 48),
+                        // This fork: who made it and its own version (the Cake version is on About).
+                        SizedBox(height: 12),
+                        Text(
+                          'by $xeqmEditionAuthor',
+                          key: ValueKey('welcome_page_xeqm_author'),
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                              ),
+                          textAlign: TextAlign.center,
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          '$xeqmEditionShortName v$xeqmEditionVersion',
+                          key: ValueKey('welcome_page_xeqm_version'),
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: Theme.of(context).colorScheme.primary,
+                              ),
+                          textAlign: TextAlign.center,
+                        ),
+                        SizedBox(height: 36),
                         if (isMoneroOnly)
                           Text(
                             appDescription(context),

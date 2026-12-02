@@ -6,6 +6,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:integration_test/integration_test.dart";
 
 import "../../core/app_launcher.dart";
+import "../../flows/auth_flows.dart";
 import "../../flows/onboarding_flows.dart";
 import "../../robots/home_page_robot.dart";
 import "../../robots/new_dashboard_robot.dart";
@@ -22,6 +23,7 @@ void main() {
     final homePageRobot = HomePageRobot(tester);
     final walletListRobot = WalletListPageRobot(tester);
     final walletEditRobot = WalletEditPageRobot(tester);
+    final authFlows = AuthFlows(tester);
 
     const renamedTo = "Renamed Test Wallet";
 
@@ -58,6 +60,8 @@ void main() {
 
     await walletEditRobot.enterName(renamedTo);
     await walletEditRobot.save();
+    // Desktop builds ask for the wallet's password before renaming its files (as when deleting).
+    await authFlows.authenticateWithPin(required: false);
 
     await walletListRobot.isDisplayed();
 

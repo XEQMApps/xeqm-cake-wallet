@@ -34,7 +34,9 @@ class AnyPaySwapFooter extends StatelessWidget {
                 border: Border.all(color: colors.error),
               ),
               child: Text(
-                S.of(context).no_providers_available,
+                rateState.xeqmUnavailable
+                    ? S.of(context).xeqm_swaps_unavailable
+                    : S.of(context).no_providers_available,
                 style: textTheme.bodyMedium?.copyWith(color: colors.error, letterSpacing: -0.07),
               ),
             );

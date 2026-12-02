@@ -166,6 +166,10 @@ abstract class BaseRobot {
 
     await pumpUntilFound(finder);
 
+    // Click into the field first, as a user would: after a dialog or a failed attempt the page
+    // has dropped focus, and enterText alone then never reaches the field (Linux desktop).
+    await tester.tap(finder.first, warnIfMissed: false);
+    await tester.pump(const Duration(milliseconds: 300));
     await tester.enterText(finder.first, text);
     await tester.pump(const Duration(milliseconds: 300));
   }

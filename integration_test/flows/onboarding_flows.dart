@@ -7,6 +7,7 @@ import "package:flutter_test/flutter_test.dart";
 
 import "../core/test_config.dart";
 import "../core/test_wallets.dart";
+import "auth_flows.dart";
 import "../robots/create_pin_welcome_page_robot.dart";
 import "../robots/lightning_username_page_robot.dart";
 import "../robots/new_wallet_page_robot.dart";
@@ -39,9 +40,11 @@ class OnboardingFlows {
         _lightningUsernamePageRobot = LightningUsernamePageRobot(tester),
         _walletGroupDescriptionPageRobot = WalletGroupDescriptionPageRobot(tester),
         _walletGroupsDisplayPageRobot = WalletGroupsDisplayPageRobot(tester),
-        _walletGroupExistingSeedPageRobot = WalletGroupExistingSeedPageRobot(tester);
+        _walletGroupExistingSeedPageRobot = WalletGroupExistingSeedPageRobot(tester),
+        _authFlows = AuthFlows(tester);
 
   final WidgetTester tester;
+  final AuthFlows _authFlows;
 
   final WelcomePageRobot _welcomePageRobot;
   final PreSeedPageRobot _preSeedPageRobot;
@@ -97,9 +100,16 @@ class OnboardingFlows {
     await _walletGroupsDisplayPageRobot.selectWallet(existingWalletName);
     await _walletGroupsDisplayPageRobot.continueWithSelectedSeed();
 
-    await _newWalletPageRobot.isDisplayed();
-    await _newWalletPageRobot.generateWalletName();
-    await _newWalletPageRobot.onNextButtonPressed();
+    // Linux keeps no wallet passwords, so Cake asks for the existing wallet's password before
+    // it can read the seed to share (WalletUnlockPage). Before that fix it showed a false
+    // "Corrupted seeds" instead; with no password page this step fails, as it should.
+    if (Platform.isLinux) {
+      await _authFlows.authenticateWithPin();
+    }
+
+    // Name, plus on Linux the new wallet's own password (typed twice), then Next: the same
+    // helper as every other new wallet.
+    await _generateNewWalletDetails();
 
     await _walletGroupExistingSeedPageRobot.isDisplayed();
     await _walletGroupExistingSeedPageRobot.openWallet();
@@ -183,6 +193,12 @@ class OnboardingFlows {
     if (type == WalletType.zcash && TestWallets.zcashRestoreHeight.isNotEmpty) {
       await _restoreFromSeedOrKeysPageRobot
           .enterBlockHeightForWalletRestore(TestWallets.zcashRestoreHeight);
+    }
+
+    // Without a height XEQM would scan the whole chain.
+    if (type == WalletType.xeqm && TestWallets.xeqmRestoreHeight.isNotEmpty) {
+      await _restoreFromSeedOrKeysPageRobot
+          .enterBlockHeightForWalletRestore(TestWallets.xeqmRestoreHeight);
     }
 
     if (Platform.isLinux) {

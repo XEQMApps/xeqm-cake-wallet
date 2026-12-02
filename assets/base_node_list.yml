@@ -1,6 +1,5 @@
 -
   uri: base.nownodes.io
-  isDefault: true
   useSSL: true
   isEnabledForAutoSwitching: true
   label: "NOWNodes"
@@ -10,6 +9,7 @@
   label: "LlamaNodes"
 -
   uri: base-rpc.publicnode.com
+  isDefault: true
   useSSL: true
   isEnabledForAutoSwitching: true
   label: "PublicNode"

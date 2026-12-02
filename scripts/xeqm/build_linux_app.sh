@@ -31,9 +31,18 @@ dart run tool/generate_new_secrets.dart
 
 step "E compile graphics (res/pictures -> assets/new-ui, incl. the XEQM icon)"
 ./compile_graphics.sh
+bash scripts/xeqm/compile_images.sh   # assets/images/*.svg -> .svg.vec (see the script)
 
-step "F flutter build linux --release"
-flutter build linux --dart-define=hasDevOptions=true --release
+# Audit C-H1: release builds must NOT have the developer menu (its secure-storage viewer shows
+# decrypted wallet passwords). hasDevOptions defaults to off in release mode. For an internal
+# test build only, run the launcher with XEQM_DEV_BUILD=1.
+DEV_FLAGS=()
+if [ "${XEQM_DEV_BUILD:-0}" = "1" ]; then
+  DEV_FLAGS=(--dart-define=hasDevOptions=true)
+  echo "XEQM_DEV_BUILD=1: INTERNAL TEST BUILD with the developer menu. Do not distribute."
+fi
+step "F flutter build linux --release ${DEV_FLAGS[*]:-(no developer menu)}"
+flutter build linux "${DEV_FLAGS[@]}" --release
 
 step "G verify bundle"
 B=build/linux/x64/release/bundle

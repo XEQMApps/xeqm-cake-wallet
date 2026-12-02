@@ -1,6 +1,7 @@
 import 'package:cw_core/utils/print_verbose.dart';
 import 'package:another_flushbar/flushbar.dart';
 import 'package:cake_wallet/core/execution_state.dart';
+import 'package:cake_wallet/core/wallet_password_lockout.dart';
 import 'package:cake_wallet/generated/i18n.dart';
 import 'package:cake_wallet/src/screens/auth/auth_page.dart';
 import 'package:cake_wallet/src/screens/wallet_unlock/wallet_unlock_arguments.dart';
@@ -115,6 +116,13 @@ class WalletUnlockPageState extends AuthPageState<WalletUnlockPage> {
 
     FocusScope.of(context).unfocus();
 
+    // Brute-force guard: after 3 wrong passwords, wait at least a minute (see WalletPasswordLockout).
+    final left = await WalletPasswordLockout.remaining();
+    if (left > Duration.zero) {
+      widget.walletUnlockViewModel.failure(WalletPasswordLockout.message(left));
+      return;
+    }
+
     if (widget.authPasswordHandler != null) {
       try {
         await widget.authPasswordHandler!(widget.walletUnlockViewModel.password);
@@ -122,10 +130,17 @@ class WalletUnlockPageState extends AuthPageState<WalletUnlockPage> {
       } catch (e) {
         widget.walletUnlockViewModel.failure(e);
       }
-      return;
+    } else {
+      await widget.walletUnlockViewModel.unlock();
     }
 
-    await widget.walletUnlockViewModel.unlock();
+    final state = widget.walletUnlockViewModel.state;
+    if (state is ExecutedSuccessfullyState) {
+      await WalletPasswordLockout.recordSuccess();
+    } else if (state is FailureState &&
+        WalletPasswordLockout.isWrongPassword(state.error, S.current.invalid_password)) {
+      await WalletPasswordLockout.recordFailure();
+    }
   }
 
   @override

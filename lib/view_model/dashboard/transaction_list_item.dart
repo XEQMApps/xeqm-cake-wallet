@@ -20,6 +20,16 @@ import 'package:cw_core/wallet_type.dart';
 /// Confirmations Cake counts up to for XEQM (n/10), matching the XEQMLabs GUI.
 const xeqmDisplayedConfirmations = 10;
 
+/// Title for an XEQM-specific transaction type (set by cw_xeqm in additionalInfo['xeqmTxType']),
+/// or null for a normal send/receive. Labels follow the XEQMLabs GUI.
+String? xeqmTxTypeTitle(TransactionInfo tx) => switch (tx.additionalInfo["xeqmTxType"]) {
+      "miner" => S.current.xeqm_tx_miner_reward,
+      "snode" => S.current.xeqm_tx_service_node_reward,
+      "stake" => S.current.xeqm_tx_stake,
+      "unlock_request" => S.current.xeqm_tx_unlock_request,
+      _ => null,
+    };
+
 class TransactionListItem extends ActionListItem with Keyable {
   TransactionListItem({
     required this.transaction,
@@ -69,6 +79,11 @@ class TransactionListItem extends ActionListItem with Keyable {
         return status.isNotEmpty ? "$baseString $status" : "$baseString...";
       }
       return S.current.shielding;
+    }
+    final xeqmTitle = xeqmTxTypeTitle(transaction);
+    if (xeqmTitle != null) {
+      final status = transaction.isPending ? formattedStatus : "";
+      return status.isNotEmpty ? "$xeqmTitle $status" : xeqmTitle;
     }
     if (transaction.isPending) {
       final status = formattedStatus;
@@ -122,8 +137,9 @@ class TransactionListItem extends ActionListItem with Keyable {
         }
         break;
       case WalletType.xeqm:
-        if (transaction.confirmations >= 0 && transaction.confirmations < 6) {
-          return ' (${transaction.confirmations}/6)';
+        // Count to 10 like the confirming row and the XEQMLabs GUI (funds unlock at 6)
+        if (transaction.confirmations >= 0 && transaction.confirmations < xeqmDisplayedConfirmations) {
+          return ' (${transaction.confirmations}/$xeqmDisplayedConfirmations)';
         }
         break;
       case WalletType.litecoin:

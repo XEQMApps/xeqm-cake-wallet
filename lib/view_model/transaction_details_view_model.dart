@@ -17,6 +17,7 @@ import "package:cake_wallet/src/screens/transaction_details/transaction_expandab
 import "package:cake_wallet/store/app_store.dart";
 import "package:cake_wallet/tron/tron.dart";
 import "package:cake_wallet/view_model/send/send_view_model.dart";
+import "package:cake_wallet/xeqm/xeqm.dart";
 import "package:cake_wallet/zano/zano.dart";
 import "package:collection/collection.dart";
 import "package:cw_core/crypto_currency.dart";
@@ -102,7 +103,8 @@ class TxDetailRowDefinition {
       title: S.current.confirmations,
       valueGetter: (vm) => "${vm.transactionInfo.confirmations}/${vm.neededConfirmations}",
       applicable: (vm) =>
-          [...electrumWalletTypes, ...evmWalletTypes, WalletType.zcash, WalletType.monero]
+          [...electrumWalletTypes, ...evmWalletTypes, WalletType.zcash, WalletType.monero,
+            WalletType.xeqm] // XEQM: n/10 like the XEQMLabs GUI (see neededConfirmations)
               .contains(vm.wallet.type) &&
           !isLightning(vm.transactionInfo),
       listItemBuilder: ConfirmationsListItem.new,
@@ -117,6 +119,15 @@ class TxDetailRowDefinition {
           case WalletType.monero:
             if (vm.transactionInfo.direction == TransactionDirection.incoming) {
               ret = monero!.getTransactionAddress(
+                vm.wallet,
+                vm.transactionInfo.additionalInfo["accountIndex"] as int,
+                vm.transactionInfo.additionalInfo["addressIndex"] as int,
+              );
+            }
+          case WalletType.xeqm:
+            // Like Monero: the wallet records which subaddress an incoming payment arrived on.
+            if (vm.transactionInfo.direction == TransactionDirection.incoming) {
+              ret = xeqm!.getTransactionAddress(
                 vm.wallet,
                 vm.transactionInfo.additionalInfo["accountIndex"] as int,
                 vm.transactionInfo.additionalInfo["addressIndex"] as int,
@@ -140,9 +151,15 @@ class TxDetailRowDefinition {
         return resolvedAddress;
       },
       applicable: (vm) =>
-          vm.showRecipientAddress &&
+          // XEQM: wallet2 itself records where each send went, so always show it for sends.
+          (vm.showRecipientAddress ||
+              vm.wallet.type == WalletType.xeqm &&
+                  vm.transactionInfo.direction == TransactionDirection.outgoing) &&
           (vm.transactionInfo.to != null ||
               [WalletType.monero, WalletType.tron].contains(vm.wallet.type) ||
+              // XEQM incoming: shown, like Monero, only with "Save recipient address" on.
+              vm.wallet.type == WalletType.xeqm &&
+                  vm.transactionInfo.direction == TransactionDirection.incoming ||
               vm.wallet.type == WalletType.bitcoin &&
                   vm.transactionInfo.direction == TransactionDirection.incoming),
       listItemBuilder: AddressListItem.new,
@@ -164,12 +181,14 @@ class TxDetailRowDefinition {
     TxDetailRowDefinition(
       keyString: "standard_list_item_address_label_key",
       title: S.current.address_label,
-      valueGetter: (vm) => monero!.getSubaddressLabel(
-        vm.wallet,
-        vm.transactionInfo.additionalInfo["accountIndex"] as int,
-        vm.transactionInfo.additionalInfo["addressIndex"] as int,
-      ),
-      applicable: (vm) => vm.wallet.type == WalletType.monero,
+      valueGetter: (vm) {
+        final accountIndex = vm.transactionInfo.additionalInfo["accountIndex"] as int;
+        final addressIndex = vm.transactionInfo.additionalInfo["addressIndex"] as int;
+        return vm.wallet.type == WalletType.xeqm
+            ? xeqm!.getSubaddressLabel(vm.wallet, accountIndex, addressIndex)
+            : monero!.getSubaddressLabel(vm.wallet, accountIndex, addressIndex);
+      },
+      applicable: (vm) => [WalletType.monero, WalletType.xeqm].contains(vm.wallet.type),
     ),
     TxDetailRowDefinition(
       keyString: "standard_list_item_transaction_key",
@@ -368,8 +387,10 @@ abstract class TransactionDetailsViewModelBase with Store {
         }
         break;
       case WalletType.xeqm:
-        if (transactionInfo.confirmations >= 0 && transactionInfo.confirmations < 6) {
-          return " (${transactionInfo.confirmations}/6)";
+        // Count to 10 like the home screen's confirming row and the XEQMLabs GUI (funds unlock at 6)
+        if (transactionInfo.confirmations >= 0 &&
+            transactionInfo.confirmations < xeqmDisplayedConfirmations) {
+          return " (${transactionInfo.confirmations}/$xeqmDisplayedConfirmations)";
         }
         break;
       case WalletType.litecoin:
@@ -442,6 +463,10 @@ abstract class TransactionDetailsViewModelBase with Store {
     }
     if (transactionInfo.additionalInfo['isAutoShield'] == true) {
       return S.current.shielding;
+    }
+    final xeqmTitle = xeqmTxTypeTitle(transactionInfo);
+    if (xeqmTitle != null) {
+      return xeqmTitle;
     }
     if (transactionInfo.direction == TransactionDirection.incoming) {
       return S.current.received;

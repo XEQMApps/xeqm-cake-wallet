@@ -1,6 +1,7 @@
 import 'package:cake_wallet/view_model/dashboard/dashboard_view_model.dart';
 import 'package:cake_wallet/xeqm/xeqm.dart';
 import 'package:cw_core/sync_status.dart';
+import 'package:cw_core/xeqm_amount_format.dart';
 import 'package:cw_core/wallet_type.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
@@ -9,7 +10,10 @@ import 'package:flutter_mobx/flutter_mobx.dart';
 /// Modelled on the XEQMLabs GUI status footer (XEQMLabs-GUI/src/components/footer.vue):
 ///   Status: READY | SYNCING... | OFFLINE      Node: <host:port>
 ///   Wallet: <wallet height> / <chain height> (<pct>%)
+///   Total:  <all accounts> XEQM (<spendable> spendable)
 ///   [progress bar]
+/// "Total" is the whole wallet, every account added up (archived ones too): Cake itself only
+/// ever shows the selected account's balance.
 /// Text is English-only for now (like the GUI footer); move it to the .arb files when
 /// the panel is final.
 class XeqmSyncStatusPanel extends StatelessWidget {
@@ -64,13 +68,21 @@ class XeqmSyncStatusPanel extends StatelessWidget {
       final strong = Theme.of(context).colorScheme.onSurface;
       const mono = [FontFeature.tabularFigures()];
 
+      final (totalFull, totalUnlocked) = xeqm!.getTotalBalances(wallet);
+      String fmt(int atomic) {
+        final t = xeqmAmountToString(amount: atomic);
+        return t.endsWith('.0') ? t.substring(0, t.length - 2) : t;
+      }
+      final totalLine = '${fmt(totalFull)} XEQM (${fmt(totalUnlocked)} spendable)';
+
       final walletLine = heightsKnown
           ? '$walletHeight / $nodeHeight ($pctText%)'
           : (walletHeight > 0 ? '$walletHeight / –' : '– / –');
 
       return Semantics(
         container: true,
-        label: 'XEQM sync status: $statusText. Wallet block $walletLine. Node $node',
+        label: 'XEQM sync status: $statusText. Wallet block $walletLine. Node $node. '
+            'Wallet total, all accounts: $totalLine',
         child: ExcludeSemantics(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -117,6 +129,17 @@ class XeqmSyncStatusPanel extends StatelessWidget {
                       Text('Wallet: ', style: TextStyle(fontSize: 12, color: muted)),
                       Expanded(
                         child: Text(walletLine,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12, color: strong, fontFeatures: mono)),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Text('Total: ', style: TextStyle(fontSize: 12, color: muted)),
+                      Expanded(
+                        child: Text('$totalLine · all accounts',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 12, color: strong, fontFeatures: mono)),

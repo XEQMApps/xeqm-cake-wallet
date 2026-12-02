@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:cake_wallet/entities/new_ui_entities/list_item/list_item_regular_row.dart';
+import 'package:cake_wallet/entities/xeqm_edition.dart';
 import 'package:cake_wallet/generated/i18n.dart';
 import 'package:cake_wallet/new-ui/widgets/modal_page_wrapper.dart';
 import 'package:cake_wallet/new-ui/widgets/receive_page/receive_top_bar.dart';
@@ -92,6 +93,43 @@ class _AboutPageState extends State<AboutPage> {
                                 color: Theme.of(context).colorScheme.onSurfaceVariant))
                       ],
                     ),
+                    // This fork's own name and version, under the upstream Cake version above.
+                    Container(
+                      key: ValueKey("about_page_xeqm_edition_card"),
+                      margin: const EdgeInsets.symmetric(horizontal: 24),
+                      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surfaceContainer,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 4,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 8,
+                            children: [
+                              Text(
+                                xeqmEditionName,
+                                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w500),
+                              ),
+                              Text(
+                                "v$xeqmEditionVersion",
+                                style: TextStyle(
+                                    fontSize: 20,
+                                    fontWeight: FontWeight.w500,
+                                    color: Theme.of(context).colorScheme.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                          Text(
+                            "by $xeqmEditionAuthor",
+                            style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12.0),
                       child: Wrap(
@@ -125,6 +163,14 @@ class _AboutPageState extends State<AboutPage> {
                         trailingIconSize: 10)
                   ],
                   "2": [
+                    ListItemRegularRow(
+                        keyValue: "xeqm_repo",
+                        label: xeqmEditionAuthor,
+                        onTap: () => launchUrl(Uri.https(xeqmEditionRepoHost, xeqmEditionRepoPath),
+                            mode: LaunchMode.externalApplication),
+                        trailingIconPath: "assets/new-ui/link_arrow.svg",
+                        foregroundColor: Theme.of(context).colorScheme.primary,
+                        trailingIconSize: 10),
                     ListItemRegularRow(
                         keyValue: "gh",
                         label: "GitHub",

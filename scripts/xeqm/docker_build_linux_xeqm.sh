@@ -39,6 +39,7 @@ echo "log: $LOG"
   set +e
   # mounted at the host path (not /w): build/linux's CMake cache stores absolute paths
   docker run --rm --name cake-xeqm-a8-app \
+    -e XEQM_DEV_BUILD="${XEQM_DEV_BUILD:-0}" \
     -v "$ROOT:$ROOT" -v cake-pub-cache:/root/.pub-cache -v cake-cargo-registry:/root/.cargo/registry \
     -w "$ROOT" "$IMAGE" bash "$ROOT/scripts/xeqm/build_linux_app.sh"
   rc=$?

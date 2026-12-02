@@ -18,7 +18,7 @@ void main() {
 
     await appLauncher.launchApp(testKey: "transaction_details_test_app_key");
 
-    await onboardingFlows.restoreFirstWalletFromSeed(WalletType.solana);
+    await onboardingFlows.restoreFirstWalletFromSeed(WalletType.xeqm);
 
     await dashboardRobot.isDisplayed();
     await homePageRobot.isDisplayed();

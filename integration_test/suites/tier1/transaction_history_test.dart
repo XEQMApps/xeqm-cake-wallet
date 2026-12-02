@@ -21,12 +21,12 @@ void main() {
 
     await appLauncher.launchApp(testKey: "transaction_history_test_app_key");
 
-    await onboardingFlows.restoreFirstWalletFromSeed(WalletType.solana);
+    await onboardingFlows.restoreFirstWalletFromSeed(WalletType.xeqm);
 
     await dashboardRobot.isDisplayed();
     await homePageRobot.isDisplayed();
 
-    expect(getIt.get<AppStore>().wallet?.type, WalletType.solana);
+    expect(getIt.get<AppStore>().wallet?.type, WalletType.xeqm);
 
     await homePageRobot.confirmTransactionHistoryVisible();
 

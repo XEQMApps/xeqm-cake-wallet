@@ -127,16 +127,20 @@ abstract class XeqmSubaddressListBase with Store {
 
   Future<List<Subaddress>> _getAllUnusedAddresses(
       {required int accountIndex, required String label}) async {
-    final allAddresses = subaddress_list.getAllSubaddresses();
-    final lastAddress = allAddresses.last.address;
-    if (allAddresses.isEmpty || _usedAddresses.contains(lastAddress)) {
+    var allAddresses = subaddress_list.getAllSubaddresses();
+    // getAllSubaddresses() is newest first, so the newest subaddress is .first (as in cw_monero).
+    // Checking .last tested the primary address (#0), which is always used once funded, and made
+    // a new subaddress at every wallet save.
+    if (allAddresses.isEmpty || _usedAddresses.contains(allAddresses.first.address)) {
       final isAddressUnused = await _newSubaddress(accountIndex: accountIndex, label: label);
       if (!isAddressUnused) {
         return await _getAllUnusedAddresses(accountIndex: accountIndex, label: label);
       }
+      allAddresses = subaddress_list.getAllSubaddresses(); // include the one just made
     }
 
-    return allAddresses.map((s) {
+    // Oldest first, so callers' .last is the newest unused subaddress (as in cw_monero).
+    return allAddresses.reversed.map((s) {
       final id = s.addressIndex;
       final address = s.address;
       final label = s.label;

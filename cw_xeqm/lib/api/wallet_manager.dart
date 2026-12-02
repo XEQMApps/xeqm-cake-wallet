@@ -6,6 +6,7 @@ import 'package:cw_core/utils/print_verbose.dart';
 import 'package:cw_xeqm/api/account_list.dart';
 import 'package:cw_xeqm/api/exceptions/wallet_creation_exception.dart';
 import 'package:cw_xeqm/api/exceptions/wallet_opening_exception.dart';
+import 'package:cw_xeqm/api/exceptions/wallet_invalid_password_exception.dart';
 import 'package:cw_xeqm/api/exceptions/wallet_restore_from_keys_exception.dart';
 import 'package:cw_xeqm/api/exceptions/wallet_restore_from_seed_exception.dart';
 import 'package:cw_xeqm/api/transaction_history.dart';
@@ -121,7 +122,22 @@ void restoreWalletFromKeysSync(
 
 String _lastOpenedWallet = "";
 
+/// True when [password] opens the wallet's keys file. Cheap (Oxen's default of 1 KDF round) and
+/// independent of whether the wallet is already open.
+bool verifyWalletPassword({required String path, required String password}) {
+  final keys = '$path.keys';
+  if (!File(keys).existsSync()) return true;   // nothing to check against: let open() decide
+  return xeqm.WalletManager_verifyWalletPassword(wmPtr,
+      keysFileName: keys, password: password, noSpendKey: false, kdfRounds: 1);
+}
+
 void loadWallet({required String path, required String password}) {
+  // Check the password first, every time. Wallets opened earlier in the session are kept in
+  // openedWalletsByPath and were handed back without any check, so on desktop (wallet passwords
+  // typed by the user) switching to one accepted any password, even an empty one.
+  if (!verifyWalletPassword(path: path, password: password)) {
+    throw WalletInvalidPasswordException();
+  }
   if (openedWalletsByPath[path] != null) {
     txhistory = null;
     wptr = openedWalletsByPath[path]!;

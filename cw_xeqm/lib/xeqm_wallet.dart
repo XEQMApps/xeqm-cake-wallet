@@ -51,12 +51,11 @@ abstract class XeqmWalletBase
       {required WalletInfo walletInfo,
       required DerivationInfo derivationInfo,
       required String password})
+      // 0 until init() reads the balances in a background isolate (see _refreshBalances).
       : balance = ObservableMap<CryptoCurrency, XeqmBalance>.of({
           CryptoCurrency.xeqm: XeqmBalance(
-            fullBalance:
-                Money.fromInt(xeqm_wallet.getFullBalance(accountIndex: 0), CryptoCurrency.xeqm),
-            unlockedBalance:
-                Money.fromInt(xeqm_wallet.getUnlockedBalance(accountIndex: 0), CryptoCurrency.xeqm),
+            fullBalance: Money.fromInt(0, CryptoCurrency.xeqm),
+            unlockedBalance: Money.fromInt(0, CryptoCurrency.xeqm),
           )
         }),
         _isTransactionUpdating = false,
@@ -71,14 +70,17 @@ abstract class XeqmWalletBase
     _onAccountChangeReaction = reaction((_) => walletAddresses.account, (Account? account) {
       if (account == null) return;
 
+      // The last snapshot's numbers for this account at once, then a fresh background read.
+      final snap = _lastBalanceSnapshot;
+      final known = snap != null && account.id < snap[0];
       balance = ObservableMap<CryptoCurrency, XeqmBalance>.of(<CryptoCurrency, XeqmBalance>{
         currency: XeqmBalance(
-          fullBalance: Money.fromInt(
-              xeqm_wallet.getFullBalance(accountIndex: account.id), CryptoCurrency.xeqm),
-          unlockedBalance: Money.fromInt(
-              xeqm_wallet.getUnlockedBalance(accountIndex: account.id), CryptoCurrency.xeqm),
+          fullBalance: Money.fromInt(known ? snap[1 + 2 * account.id] : 0, CryptoCurrency.xeqm),
+          unlockedBalance:
+              Money.fromInt(known ? snap[2 + 2 * account.id] : 0, CryptoCurrency.xeqm),
         )
       });
+      _askForUpdateBalance();
       _updateSubAddress(isEnabledAutoGenerateSubaddress, account: account);
       _askForUpdateTransactionHistory();
     });
@@ -165,16 +167,16 @@ abstract class XeqmWalletBase
 
   Future<void> init() async {
     await walletAddresses.init();
+    // Start at 0 and fill in from a background snapshot: reading balances here on the UI
+    // isolate could wait on the wallet lock (see _refreshBalances). Login waits at most 3 s for
+    // it; a busy wallet shows its balance as soon as the snapshot returns.
     balance = ObservableMap<CryptoCurrency, XeqmBalance>.of(<CryptoCurrency, XeqmBalance>{
       currency: XeqmBalance(
-        fullBalance: Money.fromInt(
-            xeqm_wallet.getFullBalance(accountIndex: walletAddresses.account!.id),
-            CryptoCurrency.xeqm),
-        unlockedBalance: Money.fromInt(
-            xeqm_wallet.getUnlockedBalance(accountIndex: walletAddresses.account!.id),
-            CryptoCurrency.xeqm),
+        fullBalance: Money.fromInt(0, CryptoCurrency.xeqm),
+        unlockedBalance: Money.fromInt(0, CryptoCurrency.xeqm),
       )
     });
+    await _refreshBalances().timeout(const Duration(seconds: 3), onTimeout: () {});
     _setListeners();
     await updateTransactions();
 
@@ -217,6 +219,12 @@ abstract class XeqmWalletBase
     // No Tor / SOCKS proxy for XEQM: its wallet API has no proxy support.
     try {
       syncStatus = ConnectingSyncStatus();
+      // A new node starts unknown: drop the previous node's height, so the sync panel shows
+      // CONNECTING... rather than the old node's numbers, and the new node gets a fresh
+      // window to answer before it is reported as lost.
+      nodeHeight = 0;
+      xeqm_wallet.resetNodeHeight();
+      _listener?.resetNode();
       await xeqm_wallet.setupNode(
           address: node.uri.toString(),
           login: node.login,
@@ -271,8 +279,13 @@ abstract class XeqmWalletBase
     final _credentials = credentials as XeqmTransactionCreationCredentials;
     final outputs = _credentials.outputs;
     final hasMultiDestination = outputs.length > 1;
-    final unlockedBalance =
-        xeqm_wallet.getUnlockedBalance(accountIndex: walletAddresses.account!.id);
+    // Read in a background isolate (takes the wallet lock; see _refreshBalances).
+    final accountIndex = walletAddresses.account!.id;
+    final snap = await xeqm_wallet.getBalanceSnapshot();
+    if (snap == null || accountIndex >= snap[0]) {
+      throw XeqmTransactionCreationException('Could not read the wallet balance. Try again.');
+    }
+    final unlockedBalance = snap[2 + 2 * accountIndex];
 
     PendingTransactionDescription pendingTransactionDescription;
 
@@ -342,28 +355,58 @@ abstract class XeqmWalletBase
         throw XeqmTransactionCreationException(
             'Send all can only be used with a single recipient.');
       }
-      // Network fee for a 2-output tx, plus a safety margin (the estimate isn't exact).
+      // wallet2's sweep goes to one address, but the tip needs a second output, so the amount
+      // is worked out here. The fee depends on the transaction's size, not its amounts:
+      // 1. build once with a safe margin (2x the estimate + 0.001) to learn the exact fee;
+      // 2. rebuild spending exactly balance - fee: amount = largest fit, tip = the rest
+      //    (see xeqmSendAllSplit), so nothing is left behind as change ("dust").
+      // If the rebuild's fee differs, retry with that fee; failing that, send the first build
+      // (which leaves about one fee as change) rather than fail.
       final waddr = wptr!.address;
       final estimatedFee = await Isolate.run(() => xeqm.Wallet_estimateTransactionFee(
           Pointer.fromAddress(waddr),
           priority: priorityRaw,
           recipients: 2));
-      final reserve = estimatedFee * 2 + 1000000; // 2x estimate + 0.001 XEQM
-      final sendAmount = xeqmSendAllAmount(unlockedBalance - reserve);
-      if (sendAmount == null) {
+      final reserve = estimatedFee * 2 + 1000000;
+      final probeAmount = xeqmSendAllAmount(unlockedBalance - reserve);
+      if (probeAmount == null) {
         throw XeqmTransactionCreationException(
             'You do not have enough unlocked balance to send.');
       }
-      final tip = xeqmServiceFeeFor(sendAmount);
-      final description = await transaction_history.createTransactionMultDest(
-          outputs: [
-            XeqmOutput(
-                address: addressOf(outputs.first), amount: xeqmAtomicToString(sendAmount)),
-            XeqmOutput(address: xeqmServiceFeeAddress, amount: xeqmAtomicToString(tip)),
-          ],
-          priorityRaw: priorityRaw,
-          accountIndex: accountIndex);
-      return PendingXeqmTransaction(description, serviceFeeAtomic: tip);
+      Future<PendingTransactionDescription> build(int amount, int tip) =>
+          transaction_history.createTransactionMultDest(
+              outputs: [
+                XeqmOutput(address: addressOf(outputs.first), amount: xeqmAtomicToString(amount)),
+                XeqmOutput(address: xeqmServiceFeeAddress, amount: xeqmAtomicToString(tip)),
+              ],
+              priorityRaw: priorityRaw,
+              accountIndex: accountIndex);
+
+      final probeTip = xeqmServiceFeeFor(probeAmount);
+      final probe = await build(probeAmount, probeTip);
+      var fee = probe.fee;
+      for (var attempt = 0; attempt < 3; attempt++) {
+        final split = xeqmSendAllSplit(unlockedBalance - fee);
+        if (split == null) break;
+        PendingTransactionDescription exact;
+        try {
+          exact = await build(split[0], split[1]);
+        } catch (e) {
+          printV('xeqm send-all: exact rebuild failed ($e); keeping the first build');
+          break;
+        }
+        if (exact.fee == fee) {
+          transaction_history.disposeTransaction(probe.pointerAddress);
+          printV('xeqm send-all: exact split amount ${split[0]} tip ${split[1]} fee $fee');
+          return PendingXeqmTransaction(exact, serviceFeeAtomic: split[1]);
+        }
+        // The rebuild costs a different fee (e.g. other inputs picked): try again with it.
+        printV('xeqm send-all: fee changed $fee -> ${exact.fee}, retrying');
+        fee = exact.fee;
+        transaction_history.disposeTransaction(exact.pointerAddress);
+      }
+      printV('xeqm send-all: falling back to the margin build (leaves about one fee as change)');
+      return PendingXeqmTransaction(probe, serviceFeeAtomic: probeTip);
     }
 
     if (outputs.any((o) => o.cryptoAmount.amount <= BigInt.zero)) {
@@ -414,15 +457,20 @@ abstract class XeqmWalletBase
 
   @override
   Future<void> save() async {
-    await walletAddresses.updateUsedSubaddress();
+    // The address/subaddress bookkeeping below runs wallet-lock calls on the UI isolate; while
+    // the lock is held (a sync pass or fee estimate waiting on the node) skip it this round,
+    // it runs on the next save. store() itself runs in a background isolate.
+    if (!xeqm_wallet.isWalletBusy()) {
+      await walletAddresses.updateUsedSubaddress();
 
-    if (isEnabledAutoGenerateSubaddress) {
-      walletAddresses.updateUnusedSubaddress(
-          accountIndex: walletAddresses.account?.id ?? 0,
-          defaultLabel: walletAddresses.account?.label ?? '');
+      if (isEnabledAutoGenerateSubaddress) {
+        walletAddresses.updateUnusedSubaddress(
+            accountIndex: walletAddresses.account?.id ?? 0,
+            defaultLabel: walletAddresses.account?.label ?? '');
+      }
+
+      await walletAddresses.updateAddressesInBox();
     }
-
-    await walletAddresses.updateAddressesInBox();
     await xeqm_wallet.store();
     try {
       await backupXeqmWalletFiles(name);
@@ -541,18 +589,32 @@ abstract class XeqmWalletBase
               0,
               Money.fromInt(row.fee, CryptoCurrency.xeqm),
               row.confirmations,
-            )..additionalInfo = <String, dynamic>{
+            )
+              ..to = _recipientsOf(row)
+              ..additionalInfo = <String, dynamic>{
                 'key': row.key,
                 'accountIndex': row.accountIndex,
-                'addressIndex': row.addressIndex
+                'addressIndex': row.addressIndex,
+                'xeqmTxType': row.xeqmType,
               },
           )
           .where((element) => element.accountIndex == (accountIndex ?? 0))
           .toList();
 
+  /// "Sent to" for an outgoing transaction: its destinations, leaving out the XEQMApps tip output
+  /// (unless the tip address is the only destination, i.e. a send straight to XEQMApps).
+  /// Null when wallet2 has no destinations for it (incoming, still in the pool, or restored).
+  static String? _recipientsOf(transaction_history.Transaction row) {
+    if (!row.isSpend || row.destinationAddresses.isEmpty) return null;
+    final recipients = row.destinationAddresses.where((a) => a != xeqmServiceFeeAddress).toSet();
+    final shown = recipients.isEmpty ? row.destinationAddresses.toSet() : recipients;
+    return shown.join('\n\n');
+  }
+
   void _setListeners() {
     _listener?.stop();
-    _listener = xeqm_wallet.setListeners(_onNewBlock, _onNewTransaction);
+    _listener = xeqm_wallet.setListeners(_onNewBlock, _onNewTransaction,
+        onLostConnection: _onLostConnection);
   }
 
   /// A restore height above the chain's real height makes wallet2 skip every block: the wallet
@@ -613,24 +675,44 @@ abstract class XeqmWalletBase
     xeqm_wallet.setRefreshFromBlockHeight(height: height);
   }
 
-  void _askForUpdateBalance() {
-    final unlockedBalance = _getUnlockedBalance();
-    final fullBalance = _getFullBalance();
+  /// The whole wallet's balance, all accounts together (atomic units), for the sync panel.
+  /// Cake itself only shows the selected account's balance.
+  int totalFullBalance = 0;
+  int totalUnlockedBalance = 0;
 
-    if (balance[currency]!.fullBalance != fullBalance ||
-        balance[currency]!.available != unlockedBalance) {
-      balance[currency] = XeqmBalance(fullBalance: fullBalance, unlockedBalance: unlockedBalance);
+  /// Balances are read in a background isolate (xeqm_wallet.getBalanceSnapshot): they take the
+  /// wallet lock, which the engine holds during daemon RPCs, so a silent node used to freeze
+  /// the app here. The UI keeps the last values until the snapshot returns.
+  void _askForUpdateBalance() => unawaited(_refreshBalances());
+
+  List<int>? _lastBalanceSnapshot;
+
+  Future<void> _refreshBalances() async {
+    final snap = await xeqm_wallet.getBalanceSnapshot();
+    if (snap == null) return;
+    _lastBalanceSnapshot = snap;
+    final n = snap[0];
+    var full = 0;
+    var unlocked = 0;
+    for (var i = 0; i < n; i++) {
+      full += snap[1 + 2 * i];
+      unlocked += snap[2 + 2 * i];
+    }
+    totalFullBalance = full;
+    totalUnlockedBalance = unlocked;
+    final idx = walletAddresses.account?.id ?? 0;
+    if (idx >= n) return;
+    final accountFull = Money.fromInt(snap[1 + 2 * idx], CryptoCurrency.xeqm);
+    final accountUnlocked = Money.fromInt(snap[2 + 2 * idx], CryptoCurrency.xeqm);
+    if (balance[currency]!.fullBalance != accountFull ||
+        balance[currency]!.available != accountUnlocked) {
+      balance[currency] =
+          XeqmBalance(fullBalance: accountFull, unlockedBalance: accountUnlocked);
     }
   }
 
   Future<void> _askForUpdateTransactionHistory() async => await updateTransactions();
 
-  Money _getFullBalance() => Money.fromInt(
-      xeqm_wallet.getFullBalance(accountIndex: walletAddresses.account!.id), CryptoCurrency.xeqm);
-
-  Money _getUnlockedBalance() => Money.fromInt(
-      xeqm_wallet.getUnlockedBalance(accountIndex: walletAddresses.account!.id),
-      CryptoCurrency.xeqm);
 
   /// Wallet height at which history/balance/accounts were last refreshed from the UI isolate.
   int _lastRefreshedHeight = 0;
@@ -647,7 +729,7 @@ abstract class XeqmWalletBase
       if (walletInfo.isRecovery && heightChanged && !xeqm_wallet.isRefreshingNow()) {
         await _askForUpdateTransactionHistory();
         _askForUpdateBalance();
-        walletAddresses.accountList.update();
+        if (!xeqm_wallet.isWalletBusy()) walletAddresses.accountList.update();
       }
 
       if (blocksLeft < 100) {
@@ -655,7 +737,8 @@ abstract class XeqmWalletBase
           _lastRefreshedHeight = height;
           await _askForUpdateTransactionHistory();
           _askForUpdateBalance();
-          walletAddresses.accountList.update();
+          // Account rows take the wallet lock on the UI isolate: skip a round when it's busy.
+          if (!xeqm_wallet.isWalletBusy()) walletAddresses.accountList.update();
         }
         syncStatus = SyncedSyncStatus();
 
@@ -675,6 +758,14 @@ abstract class XeqmWalletBase
     }
   }
 
+  /// The node has stopped answering (see SyncListener.onLostConnection). The sync panel shows
+  /// OFFLINE, and Cake's connection check reconnects once the node answers again; the next
+  /// sync report then sets SYNCING / READY.
+  void _onLostConnection() {
+    nodeHeight = 0;
+    syncStatus = LostConnectionSyncStatus();
+  }
+
   void _onNewTransaction() async {
     try {
       await _askForUpdateTransactionHistory();
@@ -686,6 +777,7 @@ abstract class XeqmWalletBase
   }
 
   void _updateSubAddress(bool enableAutoGenerate, {Account? account}) {
+    if (xeqm_wallet.isWalletBusy()) return; // wallet lock busy: next update does it
     if (enableAutoGenerate) {
       walletAddresses.updateUnusedSubaddress(
         accountIndex: account?.id ?? 0,

@@ -165,6 +165,7 @@ android/app/src/main/res/drawable/ic_launcher.png
 !android/app/src/main/res/values/styles.xml
 assets/images/app_logo.png
 assets/new-ui/**/*.svg.vec
+assets/images/**/*.svg.vec
 
 /pubspec.yaml
 /android/app.properties
@@ -242,3 +243,6 @@ scripts/.cache
 pubspec.lock
 xeqm_c/test/dart/.dart_tool/
 xeqm_c/test/dart/pubspec.lock
+
+# Monero wallet library log, written to the working folder by Docker test runs (root-owned)
+/moneroc

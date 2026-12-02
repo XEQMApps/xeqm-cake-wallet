@@ -64,7 +64,9 @@ void main() {
     await settingsRobot.openRow(Routes.showKeysDisclaimer);
     await disclaimerRobot.isDisplayed();
     await disclaimerRobot.tapShowKeys();
-    await authFlows.authenticateWithPin(pin: newPin);
+    // Desktop builds (Linux) ask for the wallet password here, not the pin, and changing the pin
+    // doesn't change that password, so on Linux this step proves the password still unlocks.
+    await authFlows.authenticateWithPin(pin: newPin, desktopPassword: TestConfig.pin);
 
     await walletKeysRobot.isDisplayed();
 

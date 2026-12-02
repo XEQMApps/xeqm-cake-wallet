@@ -3,11 +3,11 @@
 # 9232 public restricted RPC (--rpc-public, what wallets use), 9233 OxenMQ.
 -
   uri: pn-1.xeqmlabs.com:9232   # US Central
-  isDefault: true
   useSSL: false
   isEnabledForAutoSwitching: true
 -
   uri: pn-2.xeqmlabs.com:9232   # US Central
+  isDefault: true
   useSSL: false
   isEnabledForAutoSwitching: true
 -

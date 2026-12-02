@@ -774,10 +774,13 @@ import 'package:cw_xeqm/mnemonics/italian.dart';
   const xeqmContent = """
 
 class XeqmSubaddress {
-  XeqmSubaddress({required this.id, required this.label, required this.address});
+  XeqmSubaddress(
+      {required this.id, required this.label, required this.address, this.received, this.txCount});
   final int id;
   final String label;
   final String address;
+  final String? received;
+  final int? txCount;
 }
 
 abstract class XeqmWalletDetails {
@@ -815,6 +818,8 @@ abstract class Xeqm {
 
   /// (walletHeight, nodeHeight) from the sync listener; MobX-observable, read inside an Observer.
   (int, int) getSyncHeights(Object wallet);
+  /// (full, spendable) balance of all accounts together, in atomic units.
+  (int, int) getTotalBalances(Object wallet);
 
   WalletCredentials createXeqmRestoreWalletFromKeysCredentials({
     required String name,

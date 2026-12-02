@@ -52,8 +52,11 @@ final class RatesLoaded extends RateState {
   }}
 
 final class RatesNotFound extends RateState {
-  const RatesNotFound(this.request);
+  const RatesNotFound(this.request, {this.xeqmUnavailable = false});
 
   @override
   final RateRequest request;
+
+  // XEQM: true when the pair includes XEQM, which no exchange provider supports yet.
+  final bool xeqmUnavailable;
 }

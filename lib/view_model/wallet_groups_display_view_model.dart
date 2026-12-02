@@ -55,17 +55,34 @@ abstract class WalletGroupsDisplayViewModelBase with Store {
     return singleWalletsList.isEmpty && multiWalletGroups.isEmpty;
   }
 
+  /// The wallet whose seed a new child wallet will share (the group's first wallet, or the
+  /// selected single wallet).
+  WalletListItem get selectedWalletToUse => selectedWalletGroup != null
+      ? convertWalletInfoToWalletListItem(selectedWalletGroup!.wallets.first)
+      : convertWalletInfoToWalletListItem(selectedSingleWallet!);
+
+  /// The selected wallet's seed, opened with the [password] the user typed.
+  ///
+  /// For platforms without stored wallet passwords (Linux: SettingsStoreBase
+  /// .walletPasswordDirectInput, where secure storage keeps nothing), where
+  /// getSelectedWalletMnemonic() can't open the wallet and the page reported a healthy wallet
+  /// as "Corrupted seeds" (integration test A17). Errors are rethrown so the wallet unlock page
+  /// shows them and counts wrong passwords towards its lockout. Not a MobX action on purpose:
+  /// its generated code is not tracked, and the unlock page shows its own progress.
+  Future<String> loadSelectedWalletSeed(String password) async {
+    final walletToUse = selectedWalletToUse;
+    final wallet =
+        await _walletLoadingService.load(walletToUse.type, walletToUse.name, password: password);
+    final seed = wallet.seed;
+    if (seed == null || seed.isEmpty) {
+      throw Exception('This wallet has no seed to share.');
+    }
+    return seed;
+  }
+
   @action
   Future<String?> getSelectedWalletMnemonic() async {
-    WalletListItem walletToUse;
-
-    bool isGroupSelected = selectedWalletGroup != null;
-
-    if (isGroupSelected) {
-      walletToUse = convertWalletInfoToWalletListItem(selectedWalletGroup!.wallets.first);
-    } else {
-      walletToUse = convertWalletInfoToWalletListItem(selectedSingleWallet!);
-    }
+    final walletToUse = selectedWalletToUse;
 
     try {
       isFetchingMnemonic = true;

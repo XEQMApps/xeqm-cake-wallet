@@ -238,6 +238,19 @@ class _NewSwapPageState extends State<NewSwapPage> {
                                   fontSize: 12,
                                 ),
                               ),
+                            // XEQM edition: swaps vary by provider here (XEQM pairs have their own message).
+                            if (widget.fromSend == null &&
+                                state is SwapStateWithInputs &&
+                                state.depositAmount.currency != CryptoCurrency.xeqm &&
+                                state.payoutAmount.currency != CryptoCurrency.xeqm)
+                              Text(
+                                S.of(context).xeqm_swap_availability_note,
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                                  fontSize: 12,
+                                ),
+                              ),
                             if(widget.fromSend != null)
                               AnyPaySwapFooter(bloc: widget.bloc),
                             if(widget.fromSend == null)
@@ -500,9 +513,10 @@ class SwapProviderPreview extends StatelessWidget {
         }
 
         ExchangeProviderDescription? forcedProvider;
-        if (state is SwapInputState && rateState is RatesNotFound) {
+        if (state is SwapInputState && rateState is RatesNotFound && !rateState.xeqmUnavailable) {
           forcedProvider = state.forcedProvider;
         }
+        final xeqmUnavailable = rateState is RatesNotFound && rateState.xeqmUnavailable;
 
         return TestId.merge("swap_page_provider_row_key", child: GestureDetector(
           onTap: () {
@@ -550,14 +564,18 @@ class SwapProviderPreview extends StatelessWidget {
                               mainAxisAlignment: .center,
                               children: [
                                 Text(
-                                  forcedProvider == null
-                                      ? S.of(context).no_rates_found
-                                      : S.of(context).no_rate_from_provider(forcedProvider.title),
+                                  xeqmUnavailable
+                                      ? S.of(context).xeqm_swaps_unavailable
+                                      : forcedProvider == null
+                                          ? S.of(context).no_rates_found
+                                          : S.of(context).no_rate_from_provider(forcedProvider.title),
                                 ),
                                 Wrap(
                                   children: [
                                     Text(
-                                      forcedProvider == null
+                                      xeqmUnavailable
+                                          ? S.of(context).xeqm_swaps_unavailable_desc
+                                          : forcedProvider == null
                                           ? S.of(context).no_rates_found_desc
                                           : S.of(context).no_rate_from_provider_desc,
                                       style: TextStyle(fontSize: 12, color: Theme

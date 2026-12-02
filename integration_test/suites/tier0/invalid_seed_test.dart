@@ -1,3 +1,5 @@
+import "dart:io";
+
 import "package:cake_wallet/di.dart";
 import "package:cake_wallet/store/app_store.dart";
 import "package:cw_core/wallet_type.dart";
@@ -5,6 +7,7 @@ import "package:flutter_test/flutter_test.dart";
 import "package:integration_test/integration_test.dart";
 
 import "../../core/app_launcher.dart";
+import "../../core/test_config.dart";
 import "../../core/test_wallets.dart";
 import "../../flows/onboarding_flows.dart";
 import "../../robots/home_page_robot.dart";
@@ -23,6 +26,16 @@ void main() {
 
     const walletType = WalletType.solana;
 
+    // Desktop builds take a wallet password on the restore form, and refuse every restore
+    // without one, valid seed or not. Fill it in (as OnboardingFlows does) so the refusal
+    // below can only come from the seed itself.
+    Future<void> enterDesktopPassword() async {
+      if (!Platform.isLinux) return;
+      final password = TestConfig.pin.join("");
+      await restoreRobot.enterPasswordForWalletRestore(password);
+      await restoreRobot.enterPasswordRepeatForWalletRestore(password);
+    }
+
     await appLauncher.launchApp(testKey: "invalid_seed_test_app_key");
 
     await onboardingFlows.startRestoringFirstWallet(walletType);
@@ -32,6 +45,7 @@ void main() {
     await restoreRobot.enterSeedPhraseForWalletRestore(
       "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima",
     );
+    await enterDesktopPassword();
 
     await restoreRobot.onRestoreWalletButtonPressed();
 
@@ -41,6 +55,7 @@ void main() {
     // just as happily if the form were broken and restored nothing for any seed at all.
     await restoreRobot.selectWalletNameFromAvailableOptions();
     await restoreRobot.enterSeedPhraseForWalletRestore(TestWallets.seedFor(walletType));
+    await enterDesktopPassword();
     await restoreRobot.onRestoreWalletButtonPressed();
 
     await dashboardRobot.isDisplayed();

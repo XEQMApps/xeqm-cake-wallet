@@ -122,14 +122,19 @@ class _ConfirmSwiperState extends State<ConfirmSwiper> {
         );
 
         // A single accessibility node for the whole control: the flowing label and
-        // the arrow knob are decorative and must not become separate stops. No
-        // semantics action is exposed here; a screen reader gets the button
-        // variant above instead.
+        // the arrow knob are decorative and must not become separate stops.
+        // Phones get the button variant above when a screen reader is on, but on Linux
+        // desktop Orca does not set accessibleNavigation, so the swiper also takes the
+        // accessibility "tap" action: it confirms exactly as a completed swipe does
+        // (onConfirmed). This also lets the XEQM GUI tests confirm a send without a drag;
+        // the drag itself is covered by test/new-ui/widgets/confirm_swiper_test.dart.
         return Semantics(
           identifier: TestId.fromKey(widget.key),
           container: true,
           excludeSemantics: true,
+          button: true,
           label: widget.swiperText,
+          onTap: widget.onConfirmed,
           child: swiper,
         );
       },

@@ -95,6 +95,8 @@ class SecretKey {
     SecretKey('stealthExAdditionalFeePercent', () => ''),
     SecretKey('moneroTestWalletBlockHeight', () => ''),
     SecretKey('zcashTestWalletRestoreHeight', () => ''),
+    SecretKey('xeqmTestWalletSeeds', () => ''),
+    SecretKey('xeqmTestWalletRestoreHeight', () => ''),
     SecretKey('chainflipApiKey', () => ''),
     SecretKey('chainflipAffiliateFee', () => ''),
     SecretKey('kryptonimApiKey', () => ''),
