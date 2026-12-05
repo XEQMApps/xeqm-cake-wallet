@@ -246,3 +246,9 @@ xeqm_c/test/dart/pubspec.lock
 
 # Monero wallet library log, written to the working folder by Docker test runs (root-owned)
 /moneroc
+
+# Upstream XEQM source and GUI wallet, kept locally for reference only
+/xeqm-core/
+/XEQMLabs-GUI/
+/.github/
+/context/
