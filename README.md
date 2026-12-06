@@ -20,6 +20,21 @@ Cake Wallet includes support for several cryptocurrencies, including:
 * Decred (DCR)
 * XEQMLabs (XEQM)
 
+## XEQM Screenshots
+
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/xeqm/xeqm_dashboard.png" alt="XEQM wallet dashboard: sync status, connected node and primary account" width="300"></td>
+    <td align="center"><img src="docs/images/xeqm/xeqm_wallets.png" alt="Wallets list with an XEQM wallet alongside Monero and Solana wallets" width="300"></td>
+  </tr>
+  <tr>
+    <td align="center">XEQM wallet dashboard with sync status and node</td>
+    <td align="center">XEQM wallet alongside Monero and Solana</td>
+  </tr>
+</table>
+
+*Balances are blurred in these screenshots.*
+
 
 ## Features
 
