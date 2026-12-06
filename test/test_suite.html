@@ -1713,8 +1713,8 @@
   }
 
   // ---- terminal commands with Copy buttons ----
-  var START_CMD = 'cd /home/clinebox/Cloud/GitHub/cake-xeqm && python3 test/run_tests_server.py';
-  var INSTALL_CMD = 'cd /home/clinebox/Cloud/GitHub/cake-xeqm && pkill -f test/run_tests_server.py; test/install_test_server.sh';
+  var START_CMD = 'cd /home/clinebox/Cloud/GitHub/xeqm-cake-wallet && python3 test/run_tests_server.py';
+  var INSTALL_CMD = 'cd /home/clinebox/Cloud/GitHub/xeqm-cake-wallet && pkill -f test/run_tests_server.py; test/install_test_server.sh';
   function cmdHtml(cmd) {
     var safe = cmd.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
     return '<span class="cmd"><code>' + safe + '</code><button type="button" class="copy" data-copy="' + safe + '">Copy</button></span>';
