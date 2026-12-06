@@ -1,6 +1,17 @@
 # Cake Wallet XEQM Integration - BETA
 
-This is a proof of concept xeqm cake wallet integration project. We are in BETA testing phase. There can be bugs that could cause issues. Only send small amounts of XEQM from mainnet to this wallet for testing purposes. This is NOT a production ready product. 
+<table>
+  <tr>
+    <td align="center"><img src="docs/images/xeqm/xeqm_dashboard.png" alt="XEQM wallet dashboard: sync status, connected node and primary account" width="300"></td>
+    <td align="center"><img src="docs/images/xeqm/xeqm_wallets.png" alt="Wallets list with an XEQM wallet alongside Monero and Solana wallets" width="300"></td>
+  </tr>
+  <tr>
+    <td align="center">XEQM wallet dashboard with sync status and node</td>
+    <td align="center">XEQM wallet alongside Monero and Solana</td>
+  </tr>
+</table>
+
+Cake / XEQM integration project. We are in BETA testing phase. There can be bugs that could cause issues. Only send small amounts of XEQM from mainnet to this wallet for testing purposes. This is NOT a production ready product. 
 
 [Cake Wallet](https://cakewallet.com) is an open-source, non-custodial, and private multi-currency crypto wallet for Android, iOS, macOS, and Linux.
 
@@ -19,21 +30,6 @@ Cake Wallet includes support for several cryptocurrencies, including:
 * Zano (ZANO)
 * Decred (DCR)
 * XEQMLabs (XEQM)
-
-## XEQM Screenshots
-
-<table>
-  <tr>
-    <td align="center"><img src="docs/images/xeqm/xeqm_dashboard.png" alt="XEQM wallet dashboard: sync status, connected node and primary account" width="300"></td>
-    <td align="center"><img src="docs/images/xeqm/xeqm_wallets.png" alt="Wallets list with an XEQM wallet alongside Monero and Solana wallets" width="300"></td>
-  </tr>
-  <tr>
-    <td align="center">XEQM wallet dashboard with sync status and node</td>
-    <td align="center">XEQM wallet alongside Monero and Solana</td>
-  </tr>
-</table>
-
-*Balances are blurred in these screenshots.*
 
 
 ## Features
