@@ -6,9 +6,9 @@
 /// [xeqmServiceFeeAddress], shown as its own "Tip to XEQMApps" line on the send review screen.
 /// Amounts are in atomic units (1 XEQM = 1,000,000,000).
 
-/// XEQMApps fee wallet (mainnet). Validated with XEQM_Wallet_addressValid on 2026-11-29.
+/// XEQMApps fee wallet (mainnet), same address as the XEQM Node Panel's developer tip. Changed 2026-12-05.
 const xeqmServiceFeeAddress =
-    'XEQMNxg9uTsgBbAYAVfBJRW7a9oE6T9JAiiLFAK68MwGFucPMWZKRARDSou9TeHfFtgnuNLG6FwcEJQygyvf2tjS5pjpt9zMjJ';
+    'XEQMNnbLP4AhmgjZsREnbPV3ySnZQL4Gw5AvwXN97hJNNaX8Ja7fjxm7kERN4kn6kNGR6kw6ReDDSS9TzuqwRGTE6rq5Hkkvhz';
 
 /// 0.25% of the amount sent (basis points: 1 bp = 0.01%).
 const xeqmServiceFeeBasisPoints = 25;
